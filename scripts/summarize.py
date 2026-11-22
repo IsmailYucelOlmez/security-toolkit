@@ -44,6 +44,10 @@ EXPIRY_WARNING_DAYS = 30
 EXIT_THRESHOLD = 1
 EXIT_INCOMPLETE = 3  # 2 scan.sh'in kullanım hatasıdır
 INCOMPLETE_STATUSES = {"missing", "error", "partial"}
+# SARIF'te hangi aracın adı altında raporlandıkları; deno.lock ve kilit dosyası kapsamı OSV'nin parçasıdır
+SARIF_TOOL = {"osv-deno": "osv", "dependencies": "osv"}
+# Uyarı üretmeyen adımlar; SARIF'te run'ları olmaz
+NO_ALERTS = {"sbom"}
 # Araç "ok" dese bile bu anahtar yoksa çıktı biçimi değişmiş olabilir; sıfır bulgu sayılmamalı
 REPORT_KEYS = {"osv": "results", "osv-deno": "results", "bandit": "results", "semgrep": "results",
                "pip-audit": "dependencies", "dotnet": "projects", "sbom": "bomFormat", "zap": "site",
@@ -534,11 +538,23 @@ def is_ignored(f, ignores):
 
 
 # ------------------------------------------------------------------ çıktılar
-def to_sarif(findings):
+def finished_tools(statuses):
+    """Sorunsuz biten araçlar: bulgusu olmasa da SARIF'te boş run alırlar.
+
+    Code Scanning bir aracın açık uyarılarını yalnızca o araç için yeni bir run gelince kapatır;
+    run hiç yazılmazsa düzeltilen bulgular açık kalır. Tamamlanmayan aracın boş run'ı ise
+    uyarılarını düzeltilmiş gibi kapatırdı, bu yüzden onlar dışarıda kalır.
+    """
+    incomplete = {SARIF_TOOL.get(t, t) for t, st, _ in statuses if st in INCOMPLETE_STATUSES}
+    done = {SARIF_TOOL.get(t, t) for t, st, _ in statuses if st == "ok"}
+    return done - incomplete - NO_ALERTS
+
+
+def to_sarif(findings, finished=()):
     level = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "info": "note"}
     score = {"critical": "9.5", "high": "8.0", "medium": "5.5", "low": "2.0", "info": "0.0"}
     runs = []
-    for tool in sorted({f["tool"] for f in findings}):
+    for tool in sorted({f["tool"] for f in findings} | set(finished)):
         rules, results = {}, []
         for f in (x for x in findings if x["tool"] == tool):
             rid = f["rule_id"] or "unknown"
@@ -696,7 +712,7 @@ def main():
         "findings": active, "ignored": ignored, "unresolved_osv": unresolved,
         "suppression_issues": ignore_issues,
     }, ensure_ascii=False, indent=2), encoding="utf-8")
-    (out / "findings.sarif").write_text(json.dumps(to_sarif(active), indent=2), encoding="utf-8")
+    (out / "findings.sarif").write_text(json.dumps(to_sarif(active, finished_tools(statuses)), indent=2), encoding="utf-8")
     md = to_markdown(active, ignored, statuses, stacks, a.fail_on, failed, unresolved, incomplete, ignore_issues, known is not None)
     (out / "summary.md").write_text(md, encoding="utf-8")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
