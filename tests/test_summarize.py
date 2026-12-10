@@ -344,6 +344,43 @@ class DeepReportTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 3)
 
 
+class SarifRunsTest(unittest.TestCase):
+    """Code Scanning bir aracın uyarılarını ancak o araç için run yüklenirse kapatır."""
+
+    def runs(self, statuses, files=None):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        (tmp / "_status.tsv").write_text("".join(f"{t}\t{s}\t\n" for t, s in statuses), encoding="utf-8")
+        for name, text in (files or {}).items():
+            (tmp / name).write_text(text, encoding="utf-8")
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "summarize.py"), "--reports", str(tmp),
+                        "--target", str(tmp), "--fail-on", "none"], capture_output=True,
+                       env={**os.environ, "PYTHONUTF8": "1"})
+        sarif = json.loads((tmp / "findings.sarif").read_text(encoding="utf-8"))
+        return {r["tool"]["driver"]["name"]: r["results"] for r in sarif["runs"]}
+
+    def test_clean_tool_gets_an_empty_run(self):
+        runs = self.runs([("gitleaks", "ok"), ("bandit", "ok")],
+                         {"gitleaks.json": "[]", "bandit.json": '{"results": []}'})
+        self.assertEqual(runs, {"gitleaks": [], "bandit": []})
+
+    def test_tool_that_did_not_finish_gets_no_run(self):
+        for st in ("missing", "error", "partial", "skipped"):
+            self.assertNotIn("bandit", self.runs([("gitleaks", "ok"), ("bandit", st)], {"gitleaks.json": "[]"}), st)
+
+    def test_unreadable_report_gets_no_run(self):
+        self.assertNotIn("bandit", self.runs([("bandit", "ok")], {"bandit.json": "{bozuk"}))
+
+    def test_deno_lock_reports_under_osv(self):
+        empty = {"osv-deno-0.json": '{"results": []}'}
+        self.assertEqual(self.runs([("osv", "skipped"), ("osv-deno", "ok")], empty), {"osv": []})
+        # Ana OSV taraması başarısızsa boş run, onun uyarılarını yanlışlıkla kapatırdı
+        self.assertEqual(self.runs([("osv", "error"), ("osv-deno", "ok")], empty), {})
+
+    def test_sbom_is_not_an_alert_source(self):
+        self.assertEqual(self.runs([("sbom", "ok")], {"sbom.cdx.json": '{"bomFormat": "CycloneDX"}'}), {})
+
+
 class SuppressionTest(unittest.TestCase):
     RULE = {"check_id": "rules.semgrep.kural-a", "path": "a.py", "start": {"line": 1},
             "extra": {"severity": "ERROR", "message": "m", "metadata": {"cwe": ["CWE-489: debug"]}}}

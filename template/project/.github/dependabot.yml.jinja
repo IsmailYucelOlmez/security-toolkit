@@ -6,6 +6,10 @@ updates:
     directory: /
     schedule: {interval: weekly}
     cooldown: {default-days: 7}
+    ignore:
+      # Dependabot yalnızca `uses:` satırını değiştirir, toolkit-ref eskide kalırdı.
+      # Toolkit'i copier recopy ile güncelleyin; ikisini birlikte değiştirir.
+      - dependency-name: "{{ github_owner }}/security-toolkit*"
 {%- if 'python' in stacks %}
   - package-ecosystem: pip
     directory: {{ python_dir }}

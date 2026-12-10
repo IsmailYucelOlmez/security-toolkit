@@ -56,8 +56,8 @@ Wildcard CORS da bulgu sayılmaz, çünkü Bearer token kullanan API'lerde tek b
 1. Bu klasörü GitHub'da **`security-toolkit`** adlı bir repo olarak yayınlayın. İçinde sır yok;
    **public** olması en kolayı. Private olacaksa projelerde `TOOLKIT_TOKEN` secret'ı gerekir.
 2. `.github/workflows/selftest.yml` ilk push'ta testleri, `docker-publish.yml` imajı GHCR'ye yayınlar.
-3. Kararlı bir sürüm etiketi koyun: `git tag v2.0.2 && git push --tags` (projelerde `@v2.0.2` kullanın).
-   Şablon varsayılan olarak `v2.0.2` kullanır; bu etiket yoksa projelerde tarama başlamaz.
+3. Kararlı bir sürüm etiketi koyun: `git tag v2.0.3 && git push --tags` (projelerde `@v2.0.3` kullanın).
+   Şablon varsayılan olarak `v2.0.3` kullanır; bu etiket yoksa projelerde tarama başlamaz.
 
 ## Bir projeye eklemek
 
@@ -80,6 +80,12 @@ copier recopy -a .security-toolkit-answers.yml --defaults --overwrite
 `copier update` kullanmayın: taşınan sürüm etiketinde eski ve yeni sürümü ayırt edemez, hata vermeden
 hiçbir şey değiştirmez.
 
+**v2.0.3'te davranış değişiklikleri:** Tarama, projeyi job token'ını diske yazmadan alır. Temiz biten araç SARIF'te boş
+run alır, böylece düzeltilen bulguların Security sekmesindeki uyarıları kapanır. pre-commit artık büyük/küçük harften
+bağımsız olarak `*.env`, `.envrc`, `*.key`, SSH özel anahtarları ve `service-account*.json` dosyalarını da engeller; bu
+dosyaları bilerek commit'leyen projelerde commit'ler durur. Dependabot toolkit sürümünü tek başına yükseltmez, toolkit
+`copier recopy` ile güncellenir.
+
 **v2.0.2'de davranış değişiklikleri:** `supabase/` klasörü olan projelerde yeni Supabase denetimi çalışır ve RLS bulguları eşiği aşabilir. Eski biçim Supabase `anon` JWT'si artık `critical` değil `low` raporlanır. `deno.lock` taranır.
 
 **v2.0.1'de davranış değişiklikleri:** Eksik tarama artık `3` ile başarısız olur (bkz. Çıkış kodları). `.security-ignore.yml`
@@ -92,7 +98,7 @@ workflow'uyla birlikte kullanmak çalışmaz. v2.0.1'de Dependabot'a 7 günlük 
 `v2` şablonuyla üretilen projelerin PR'ı bu bulgu yüzünden başarısız olur, güncelleyin.
 
 ```bash
-copier recopy -a .security-toolkit-answers.yml --defaults --overwrite -d toolkit_ref=v2.0.2
+copier recopy -a .security-toolkit-answers.yml --defaults --overwrite -d toolkit_ref=v2.0.3
 ```
 
 **Elle:** `examples/security.yml` dosyasını projenin `.github/workflows/` klasörüne kopyalayın,
@@ -102,7 +108,7 @@ copier recopy -a .security-toolkit-answers.yml --defaults --overwrite -d toolkit
 
 Her proje taramada toolkit'teki kodu çalıştırır; bu yüzden şablon şunları uygular:
 
-- **Sürüm sabitleme:** `toolkit_ref` dal adı kabul etmez. `v2.0.2` gibi bir etiket veya daha sıkı
+- **Sürüm sabitleme:** `toolkit_ref` dal adı kabul etmez. `v2.0.3` gibi bir etiket veya daha sıkı
   sabitleme için tam commit SHA'sı girin. Elle kurulumda `uses: ...@` ve `toolkit-ref` aynı olmalı;
   `toolkit-ref` verilmezse betikler `main`'den gelir.
 - **Yalnızca gereken secret'lar:** `secrets: inherit` kullanılmaz, her secret açıkça aktarılır.
