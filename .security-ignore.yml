@@ -1,0 +1,55 @@
+# Toolkit'in kendi taramasında (selftest → self-scan) bilinçli olarak kabul edilen bulgular.
+# Biçim: template/project/.security-ignore.yml. reason ve expires zorunlu; süresi dolan kayıt bulguyu yeniden açar.
+
+# Semgrep kural testi için kasıtlı sahte anahtar (ruleid: hardcoded-secret-key)
+- id: generic-api-key
+  tool: gitleaks
+  path: tests/semgrep/python-fastapi.py
+  reason: Semgrep kural testindeki kasıtlı sahte sır; gerçek bir anahtar değil
+  expires: 2027-12-13
+
+# semgrep 1.183.0 mcp==1.29.0'ı sabitliyor; semgrep güncellenmeden yükseltilemez.
+# Bastırma açık bazında çalışır: mcp'de yeni bir açık çıkarsa yine raporlanır. semgrep yükseltilince hepsini kaldırın.
+- id: CVE-2026-59951
+  tool: osv
+  path: scripts/requirements-tools.txt
+  reason: mcp, semgrep'in geçişli bağımlılığı; toolkit semgrep'in MCP sunucusunu çalıştırmıyor
+  expires: 2027-03-13
+- id: CVE-2026-115563
+  tool: osv
+  path: scripts/requirements-tools.txt
+  reason: mcp, semgrep'in geçişli bağımlılığı; toolkit semgrep'in MCP sunucusunu çalıştırmıyor
+  expires: 2027-03-13
+- id: CVE-2026-116684
+  tool: osv
+  path: scripts/requirements-tools.txt
+  reason: mcp, semgrep'in geçişli bağımlılığı; toolkit semgrep'in MCP sunucusunu çalıştırmıyor
+  expires: 2027-03-13
+- id: CVE-2026-116685
+  tool: osv
+  path: scripts/requirements-tools.txt
+  reason: mcp, semgrep'in geçişli bağımlılığı; toolkit semgrep'in MCP sunucusunu çalıştırmıyor
+  expires: 2027-03-13
+- id: CVE-2026-116686
+  tool: osv
+  path: scripts/requirements-tools.txt
+  reason: mcp, semgrep'in geçişli bağımlılığı; toolkit semgrep'in MCP sunucusunu çalıştırmıyor
+  expires: 2027-03-13
+
+# strix-agent'ın tüm sürümleri (1.8.0 dahil) cryptography<49 istiyor; düzeltme 50.0.0'da. Strix yalnızca elle
+# tetiklenen deep-scan işinde, kendi staging hedefinize karşı çalışır. strix sınırı kaldırınca bu kayıtları silin.
+- id: CVE-2026-69247
+  tool: osv
+  path: scripts/requirements-strix.txt
+  reason: strix-agent cryptography<49 sabitliyor; yükseltilemez, yalnızca elle tetiklenen Strix işinde kurulur
+  expires: 2027-03-13
+- id: CVE-2026-69248
+  tool: osv
+  path: scripts/requirements-strix.txt
+  reason: strix-agent cryptography<49 sabitliyor; yükseltilemez, yalnızca elle tetiklenen Strix işinde kurulur
+  expires: 2027-03-13
+- id: CVE-2026-69249
+  tool: osv
+  path: scripts/requirements-strix.txt
+  reason: strix-agent cryptography<49 sabitliyor; yükseltilemez, yalnızca elle tetiklenen Strix işinde kurulur
+  expires: 2027-03-13

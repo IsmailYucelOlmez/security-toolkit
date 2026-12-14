@@ -58,6 +58,9 @@ Wildcard CORS da bulgu sayılmaz, çünkü Bearer token kullanan API'lerde tek b
 2. `.github/workflows/selftest.yml` ilk push'ta testleri, `docker-publish.yml` imajı GHCR'ye yayınlar.
 3. Kararlı bir sürüm etiketi koyun: `git tag v2.0.3 && git push --tags` (projelerde `@v2.0.3` kullanın).
    Şablon varsayılan olarak `v2.0.3` kullanır; bu etiket yoksa projelerde tarama başlamaz.
+   Yeni sürüm hazırlarken `copier.yml`, `examples/security.yml` ve `security-scan.yml` ile `deep-scan.yml` içindeki
+   `toolkit-ref` varsayılanı birlikte yeni etikete çekilir; ayrışırlarsa birim testleri kırılır. Etiketi bu commit'ten
+   atın: aradaki sürede `@main` ile toolkit-ref vermeden çağrılan deep-scan eski etiketin hash'siz kilidini kuramaz.
 
 ## Bir projeye eklemek
 
@@ -79,6 +82,13 @@ copier recopy -a .security-toolkit-answers.yml --defaults --overwrite
 `.security-ignore.yml` korunur; diğer şablon dosyalarındaki elle yapılmış değişiklikler ezilir.
 `copier update` kullanmayın: taşınan sürüm etiketinde eski ve yeni sürümü ayırt edemez, hata vermeden
 hiçbir şey değiştirmez.
+
+**v2.1.0'da davranış değişiklikleri:** `toolkit-ref` verilmeyen çağrılarda betikler artık `main`'den değil, workflow'un
+ait olduğu sürüm etiketinden alınır. Dal adı verilirse iş özetinde uyarı çıkar, tarama sürer. pre-commit'teki gitleaks
+CI'daki sürüme (`v8.30.1`) çekildi. Python araçları geçişli bağımlılıklarıyla birlikte hash'li kilit dosyasından
+(`--require-hashes`) kurulur; özeti tutmayan paket kurulmaz. Docker imajı root olmayan kullanıcıyla çalışır: Linux'ta
+`docker run`'a `--user "$(id -u):$(id -g)"` ekleyin. `--with-dotnet` ve `:dotnet` imajı .NET SDK'yı LTS kanalından değil
+sabit sürümden (10.0.405, SHA-512 doğrulamalı) kurar. deep-scan'in Flutter derlemesi sabit sürümle yapılır.
 
 **v2.0.3'te davranış değişiklikleri:** Tarama, projeyi job token'ını diske yazmadan alır. Temiz biten araç SARIF'te boş
 run alır, böylece düzeltilen bulguların Security sekmesindeki uyarıları kapanır. pre-commit artık büyük/küçük harften
@@ -110,12 +120,12 @@ Her proje taramada toolkit'teki kodu çalıştırır; bu yüzden şablon şunlar
 
 - **Sürüm sabitleme:** `toolkit_ref` dal adı kabul etmez. `v2.0.3` gibi bir etiket veya daha sıkı
   sabitleme için tam commit SHA'sı girin. Elle kurulumda `uses: ...@` ve `toolkit-ref` aynı olmalı;
-  `toolkit-ref` verilmezse betikler `main`'den gelir.
+  `toolkit-ref` verilmezse workflow'un ait olduğu sürümdeki varsayılan etiket kullanılır; dal adı verilirse uyarı çıkar.
 - **Yalnızca gereken secret'lar:** `secrets: inherit` kullanılmaz, her secret açıkça aktarılır.
 - **Sır tarayıcı:** Betterleaks kararlı v2 yayımlanana kadar (şu an `v2.0.0-rc.6`) Gitleaks'te kalınır; RC sürüm kurulmaz.
 - **Araç bütünlüğü:** Gitleaks, OSV-Scanner ve Trivy `scripts/tool-checksums.txt` içindeki sürümle kurulur, SHA-256
   özeti tutmayan dosya kurulmaz. Yükseltmek için sürüm notlarını okuyup
-  `bash scripts/update-tool-checksums.sh <gitleaks> <osv-scanner> <trivy>` çalıştırın. Aksiyonlar commit SHA'sıyla,
+  `bash scripts/update-tool-checksums.sh <gitleaks> <osv-scanner> <trivy> <dotnet-sdk>` çalıştırın. Aksiyonlar commit SHA'sıyla,
   taban imaj, ZAP ve MobSF digest ile sabittir. Dependabot aksiyonları ve Dockerfile'ı günceller; ZAP digest'ini ve
   checksum dosyasını güncellemez. `dotnet-install.sh` ile Python araçlarının paketleri özetle doğrulanmaz, Python araçları
   yalnızca sürümle sabittir.
@@ -178,9 +188,13 @@ kontrolünü de kapatır. Ağsız ortamlarda `--allow-incomplete` eksikliği ba�
 ## Docker
 
 ```bash
-docker run --rm -v "$PWD:/src" ghcr.io/OWNER/security-toolkit:latest --fail-on high
-docker run --rm -v "$PWD:/src" ghcr.io/OWNER/security-toolkit:dotnet          # C# projeleri
+docker run --rm -v "$PWD:/src" --user "$(id -u):$(id -g)" ghcr.io/OWNER/security-toolkit:latest --fail-on high
+docker run --rm -v "$PWD:/src" --user "$(id -u):$(id -g)" ghcr.io/OWNER/security-toolkit:dotnet   # C# projeleri
 ```
+
+İmaj root olarak çalışmaz (tarama projenin kodunu çalıştırabilir). Linux'ta raporların bağlanan klasöre yazılabilmesi
+için `--user` verin; Docker Desktop'ta (Windows/macOS) gerekmez. Eski sürümün root olarak oluşturduğu
+`security-reports` klasörü yazılamıyorsa silin.
 
 Windows'ta: `docker\scan.ps1 -Path C:\Projeler\DurusMerkezi`
 
@@ -321,7 +335,13 @@ sohbete yazmayın; `~/.config/security-toolkit/staging-users.env` dosyasına koy
 python -m unittest discover tests -v
 PYTHONUTF8=1 semgrep --test --metrics=off --config rules/semgrep tests/semgrep  # Windows'ta PYTHONUTF8 olmadan kod sayfası hatası verir
 python tests/contract.py     # install-tools.sh gerekir: gerçek araç çıktılarını sınar
-python tests/e2e_authz.py    # pip install -r scripts/requirements-deep.txt gerekir
+python tests/e2e_authz.py    # pip install --require-hashes --only-binary=:all: -r scripts/requirements-deep.txt gerekir
 shellcheck scripts/*.sh docker/*.sh
 actionlint
+bash scripts/scan.sh --path . --fail-on high   # self-scan; kabul edilen bulgular kökteki .security-ignore.yml'de
 ```
+
+Python araç sürümleri `scripts/requirements-*.in` dosyalarındadır. Sürümü orada değiştirip hash'li kilit dosyalarını
+yeniden üretin (`uv` gerekir; yalnızca bu adım için): `bash scripts/update-python-locks.sh` (geçişli bağımlılıkları
+da yükseltmek için `--upgrade`). Kilit `.in` ile ayrışırsa birim testleri kırılır; Dependabot'un `.in` güncellediği
+PR'larda kilidi bu betikle yenileyip aynı PR'a ekleyin.

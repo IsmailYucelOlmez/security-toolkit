@@ -23,7 +23,7 @@ jobs:
       security-events: write
     with:
       fail-on: high
-      toolkit-ref: v2.0.3      # üstteki @v2.0.3 ile aynı olmalı; yoksa betikler main'den gelir
+      toolkit-ref: v2.0.3      # üstteki @v2.0.3 ile aynı olmalı; dal adı uyarı verir
       # path: backend          # monorepo'da yalnızca bir alt dizini taramak için
       # skip: trivy
       # upload-sarif: true     # private repoda GitHub Advanced Security varsa (public'te otomatik)

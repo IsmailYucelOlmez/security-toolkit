@@ -42,9 +42,9 @@ on:
         type: string
         default: ""
       toolkit-ref:
-        description: "Toolkit dalı/etiketi"
+        description: "Toolkit sürüm etiketi veya tam commit SHA'sı; `uses: ...@` ile aynı olmalı. Dal adı uyarı verir"
         type: string
-        default: main
+        default: v2.0.3   # Sürüm hazırlanırken copier.yml ile birlikte güncellenir
     secrets:
       TOOLKIT_TOKEN:
         description: "Toolkit reposu private ise okuma yetkili token"
@@ -94,6 +94,14 @@ jobs:
           # Tarama projenin kodunu çalıştırabilir (pip-audit paketleri derler); token diske yazılmamalı
           persist-credentials: false
 
+      - name: Toolkit sürümü
+        env:
+          TOOLKIT_REF: ${{ inputs.toolkit-ref }}
+        run: |
+          if [[ ! "$TOOLKIT_REF" =~ ^(v[0-9]+(\.[0-9]+)*|[0-9a-f]{40})$ ]]; then
+            echo "::warning::toolkit-ref '${TOOLKIT_REF//[^A-Za-z0-9._\/-]/?}' bir sürüm etiketi veya tam commit SHA'sı değil; betikler değişebilen bir daldan alınıyor. Sürüm etiketi (ör. v2.0.3) kullanın."
+          fi
+
       - name: Toolkit'i al
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -106,8 +114,10 @@ jobs:
       - name: Yığını algıla
         id: detect
         shell: bash
+        env:
+          SCAN_PATH: ${{ inputs.path }}
         run: |
-          if find "${{ inputs.path }}" -name '*.csproj' -not -path '*/.security-toolkit/*' | grep -q .; then
+          if find "$SCAN_PATH" -name '*.csproj' -not -path '*/.security-toolkit/*' | grep -q .; then
             echo "dotnet=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -156,13 +166,17 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           HIDE_REPORTS: ${{ steps.visibility.outputs.hide }}
           IMAGE: ${{ inputs.image }}
+          SCAN_PATH: ${{ inputs.path }}
+          FAIL_ON: ${{ inputs.fail-on }}
+          SKIP: ${{ inputs.skip }}
+          NEW_FINDINGS_ONLY: ${{ inputs.new-findings-only }}
         run: |
-          args=(--path "${{ inputs.path }}" --out "$GITHUB_WORKSPACE/security-reports" --fail-on "${{ inputs.fail-on }}")
-          [[ -n "${{ inputs.skip }}" ]] && args+=(--skip "${{ inputs.skip }}")
+          args=(--path "$SCAN_PATH" --out "$GITHUB_WORKSPACE/security-reports" --fail-on "$FAIL_ON")
+          [[ -n "$SKIP" ]] && args+=(--skip "$SKIP")
           [[ -n "$IMAGE" ]] && args+=(--image "$IMAGE")
           # PR'larda sır taraması yalnızca yeni commit'lere bakar (geçmiş, push/schedule taramasında taranır)
           [[ -n "$BASE_REF" ]] && args+=(--diff-base "origin/$BASE_REF")
-          [[ -n "$BASE_REF" && "${{ inputs.new-findings-only }}" == "true" ]] && args+=(--baseline "$RUNNER_TEMP/base-reports/findings.json")
+          [[ -n "$BASE_REF" && "$NEW_FINDINGS_ONLY" == "true" ]] && args+=(--baseline "$RUNNER_TEMP/base-reports/findings.json")
           set +e
           if [[ "$HIDE_REPORTS" == "false" ]]; then
             bash .security-toolkit/scripts/scan.sh "${args[@]}"
@@ -220,6 +234,7 @@ jobs:
         if: steps.scan.outputs.failed == 'true'
         env:
           DETAILS: ${{ steps.visibility.outputs.hide == 'false' && 'Ayrıntılar iş özetinde.' || 'Ayrıntılar main taramasından sonra Security sekmesinde veya yerel taramada.' }}
+          FAIL_ON: ${{ inputs.fail-on }}
         run: |
-          echo "::error::'${{ inputs.fail-on }}' veya üstü derecede güvenlik bulgusu var. $DETAILS"
+          echo "::error::'$FAIL_ON' veya üstü derecede güvenlik bulgusu var. $DETAILS"
           exit 1
