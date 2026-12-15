@@ -14,7 +14,7 @@ on:
         type: string
         default: "."
       skip:
-        description: "Atlanacak araçlar, virgülle (gitleaks,osv,pip-audit,bandit,semgrep,trivy,dotnet)"
+        description: "Atlanacak araçlar, virgülle (gitleaks,osv,pip-audit,bandit,semgrep,trivy,zizmor,dotnet)"
         type: string
         default: ""
       semgrep-config:

@@ -123,6 +123,53 @@ class FailClosedTest(unittest.TestCase):
         _, data = self.run_scan("--only", "gitleaks", "--allow-incomplete")
         self.assertNotIn("infra", data["stacks"])
 
+    def stub_zizmor(self, rc):
+        # Aldığı argümanları kaydeder; gerçek zizmor gibi JSON dizisi basar
+        stub = self.tools / "bin" / "zizmor"
+        stub.write_text(f'#!/usr/bin/env bash\nprintf "%s\\n" "$@" > "$(dirname "$0")/zizmor.args"\n'
+                        f'echo "[]"\nexit {rc}\n', newline="\n")
+        stub.chmod(0o755)
+        return self.tools / "bin" / "zizmor.args"
+
+    def add_cicd_files(self):
+        workflows = self.project / ".github" / "workflows"
+        workflows.mkdir(parents=True)
+        (workflows / "ci.yml").write_text("on: push\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n")
+        vendored = self.project / "node_modules" / "x"
+        vendored.mkdir(parents=True)
+        (vendored / "action.yml").write_text("name: x\nruns: {using: composite, steps: []}\n")
+
+    def test_zizmor_scans_only_detected_files_without_repo_config(self):
+        args_file = self.stub_zizmor(0)
+        self.add_cicd_files()
+        proc, data = self.run_scan("--only", "zizmor")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("cicd", data["stacks"])
+        self.assertEqual(self.tool_status(data, "zizmor"), "ok")
+        args = args_file.read_text().split()
+        # Taranan deponun zizmor.yml'i ve satır içi yorumları denetimi kapatamamalı
+        for flag in ("--offline", "--no-config", "--no-ignores"):
+            self.assertIn(flag, args)
+        self.assertEqual(args[args.index("--") + 1:], [".github/workflows/ci.yml"])
+
+    def test_zizmor_failure_is_incomplete(self):
+        self.stub_zizmor(2)
+        self.add_cicd_files()
+        proc, data = self.run_scan("--only", "zizmor")
+        self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
+        self.assertEqual(self.tool_status(data, "zizmor"), "error")
+
+    def test_dependabot_only_repo_is_cicd(self):
+        (self.project / ".github").mkdir()
+        (self.project / ".github" / "dependabot.yml").write_text("version: 2\nupdates: []\n")
+        _, data = self.run_scan("--only", "gitleaks", "--allow-incomplete")
+        self.assertIn("cicd", data["stacks"])
+
+    def test_yaml_outside_workflows_is_not_cicd(self):
+        (self.project / "ci.yml").write_text("on: push\n")
+        _, data = self.run_scan("--only", "gitleaks", "--allow-incomplete")
+        self.assertNotIn("cicd", data["stacks"])
+
     def test_deno_lock_is_scanned_and_reported_with_its_own_path(self):
         self.stub_osv(0)
         funcs = self.project / "supabase" / "functions"

@@ -120,9 +120,9 @@ install_python_tools() {
   # Üretmek için: scripts/update-python-locks.sh
   "$venv_bin/python" -m pip install -q --require-hashes --only-binary=:all: -r "$(dirname "$0")/requirements-tools.txt"
   if [[ $os != windows ]]; then
-    for t in bandit pip-audit semgrep; do ln -sf "$venv_bin/$t" "$BIN_DIR/$t"; done
+    for t in bandit pip-audit semgrep zizmor; do ln -sf "$venv_bin/$t" "$BIN_DIR/$t"; done
   fi
-  log "python araçları: $("$venv_bin/bandit" --version 2>/dev/null | head -1), pip-audit, semgrep"
+  log "python araçları: $("$venv_bin/bandit" --version 2>/dev/null | head -1), pip-audit, semgrep, zizmor"
 }
 
 # SDK arşivi sürümü sabit indirilir ve Microsoft'un yayımladığı SHA-512 ile doğrulanır

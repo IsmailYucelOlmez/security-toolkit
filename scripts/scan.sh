@@ -111,6 +111,11 @@ has_k8s_manifest() {
 if [[ -n "$(find_files 'Dockerfile' 'Dockerfile.*' '*.Dockerfile' '*.tf' 'Chart.yaml' | head -1)" ]] || has_k8s_manifest; then
   STACKS+=(infra)
 fi
+# GitHub Actions workflow'ları, bileşik action tanımları ve Dependabot yapılandırması. Dosyalar find_files'tan
+# gelir; zizmor'a dizin verilseydi node_modules gibi budanan klasörlerdeki action.yml'leri de tarardı.
+mapfile -t CICD_FILES < <(find_files '*.yml' '*.yaml' \
+  | grep -E '/\.github/workflows/[^/]+\.ya?ml$|/action\.ya?ml$|/\.github/dependabot\.ya?ml$')
+[[ ${#CICD_FILES[@]} -gt 0 ]] && STACKS+=(cicd)
 log "Hedef: $TARGET"
 log "Algılanan yığınlar: ${STACKS[*]:-(yok)}"
 printf '%s\n' "${STACKS[@]}" > "$OUT/_stacks.txt"
@@ -277,6 +282,22 @@ if enabled trivy && has_stack infra; then
       --skip-dirs "**/node_modules" --skip-dirs "**/.venv" "$TARGET" 2>"$OUT/trivy.log"
     [[ $? -eq 0 ]] && status trivy ok || status trivy error "$(tail -1 "$OUT/trivy.log")"
   else status trivy missing "trivy kurulu değil"; fi
+fi
+
+# ---------------------------------------------------------------- zizmor (GitHub Actions güvenliği)
+if enabled zizmor && has_stack cicd; then
+  if have zizmor; then
+    log "zizmor: GitHub Actions workflow'ları"
+    # --offline: GitHub API'ye bağlı denetimler kapalı, sonuç ağdan bağımsız; token da verilmez.
+    # --no-config: taranan depodaki zizmor.yml denetimleri kapatamasın. --no-ignores: satır içi ignore yorumlu
+    # bulgular da gelir, özet bunları "bastırılan" listesinde gösterir. --no-exit-codes: sıfır dışı kod yalnızca
+    # araç hatasıdır. Yollar hedefe göreli olsun diye hedef dizinden çalışır.
+    rel_files=("${CICD_FILES[@]#"$TARGET"/}")
+    (cd "$TARGET" && env -u GH_TOKEN -u GITHUB_TOKEN -u ZIZMOR_GITHUB_TOKEN -u ZIZMOR_CONFIG \
+      zizmor --offline --no-config --no-ignores --no-exit-codes --no-progress --format json -- "${rel_files[@]}") \
+      > "$OUT/zizmor.json" 2>"$OUT/zizmor.log"
+    [[ $? -eq 0 ]] && status zizmor ok || status zizmor error "$(tail -1 "$OUT/zizmor.log")"
+  else status zizmor missing "zizmor kurulu değil"; fi
 fi
 
 # ---------------------------------------------------------------- trivy image (konteyner imajı)

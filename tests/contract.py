@@ -47,11 +47,14 @@ def a(q, db, raw, cmd):
     "web/public.html": '<div data-anon-key="' + "sb_publishable_" + "Zk3Vq8Lm2Xw9Rt5Ny7Pb4Hd6Gf1Js0Ac" + '"></div>\n',
     "web/anon.ts": f'const supabaseKey = "{supabase_jwt("anon")}";\n',
     "web/service.ts": f'const supabaseKey = "{supabase_jwt("service_role")}";\n',
+    ".github/workflows/ci.yml": "on: pull_request\npermissions: {}\njobs:\n  t:\n    runs-on: ubuntu-latest\n"
+                                "    steps:\n      - run: echo \"${{ github.event.pull_request.title }}\"\n",
     "web/secret.html": '<div data-api-key="' + "sb_secret_" + "Zk3Vq8Lm2Xw9Rt5Ny7Pb4Hd6Gf1Js0Ac" + '"></div>\n',
 }
-EXPECTED_TOOLS = {"gitleaks", "osv", "bandit", "semgrep", "trivy"}
+EXPECTED_TOOLS = {"gitleaks", "osv", "bandit", "semgrep", "trivy", "zizmor"}
 EXPECTED_RULES = {"rules.semgrep.fastapi-debug-enabled", "rules.semgrep.sqlalchemy-text-fstring",
-                  "rules.semgrep.dart-bad-certificate-callback", "rules.semgrep.android-cleartext-traffic", "B602"}
+                  "rules.semgrep.dart-bad-certificate-callback", "rules.semgrep.android-cleartext-traffic", "B602",
+                  "template-injection"}
 
 
 def main():

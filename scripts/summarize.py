@@ -38,6 +38,7 @@ TOOL_NAMES = {
     "dependencies": "Bağımlılık kapsamı",
     "sbom": "SBOM (CycloneDX)",
     "trivy-image": "Trivy (konteyner imajı)",
+    "zizmor": "zizmor (GitHub Actions)",
     "tarama": "Tarama",
 }
 EXPIRY_WARNING_DAYS = 30
@@ -56,7 +57,17 @@ REPORT_FILES = {"gitleaks": "gitleaks.json", "osv": "osv.json", "osv-deno": "osv
                 "bandit": "bandit.json", "semgrep": "semgrep.json",
                 "trivy": "trivy.json", "pip-audit": "pip-audit-*.json", "dotnet": "dotnet-*.json",
                 "sbom": "sbom.cdx.json", "trivy-image": "trivy-image.json", "zap": "zap.json",
-                "mobsf": "mobsf-scorecard.json", "supabase": "supabase.json"}
+                "mobsf": "mobsf-scorecard.json", "supabase": "supabase.json", "zizmor": "zizmor.json"}
+# Rapor kökü JSON dizisi olan araçlar
+LIST_REPORTS = {"gitleaks", "zizmor"}
+# Semgrep'in GitHub Actions kuralı → aynı sorunu bulan zizmor denetimi. True: aynı satır şartı yok, aynı dosya
+# yeter (zizmor tetikleyiciyi, Semgrep checkout adımını işaretler).
+SEMGREP_TO_ZIZMOR = {
+    "run-shell-injection": ("template-injection", False),
+    "github-actions-mutable-action-tag": ("unpinned-uses", False),
+    "dependabot-missing-cooldown": ("dependabot-cooldown", False),
+    "pull-request-target-code-checkout": ("dangerous-triggers", True),
+}
 ZAP_RISK = {"3": "high", "2": "medium", "1": "low", "0": "info"}
 
 
@@ -72,7 +83,7 @@ def load_json(path: Path):
 def report_problem(data, tool) -> str | None:
     if data is None:
         return "rapor boş veya okunamadı"
-    expected = list if tool == "gitleaks" else dict
+    expected = list if tool in LIST_REPORTS else dict
     if not isinstance(data, expected) or (tool in REPORT_KEYS and REPORT_KEYS[tool] not in data):
         return "rapor biçimi tanınmadı"
     return None
@@ -289,6 +300,63 @@ def parse_zap(data, target):
                 file=instances[0].get("uri", site.get("@name", "")), ids=[f"CWE-{a['cweid']}"] if a.get("cweid") else [],
                 detail=f"{a.get('count', len(instances))} örnek",
             )
+
+
+def _zizmor_primary(locations):
+    return next((x for x in locations if x["symbolic"].get("kind") == "Primary"), locations[0])
+
+
+def _zizmor_path(location) -> str:
+    raw = location["symbolic"]["key"]["Local"]["verbatim_path"].replace("\\", "/")
+    return raw[2:] if raw.startswith("./") else raw
+
+
+ZIZMOR_INLINE_IGNORE = "satır içi `# zizmor: ignore` yorumu"
+
+
+def parse_zizmor(data, target):
+    for f in data:
+        det = f["determinations"]
+        sev = word_to_sev(det.get("severity")) or "medium"
+        # Düşük güvenli bulgu (ör. artipacked) bir derece aşağı; Bandit ile aynı yaklaşım
+        if str(det.get("confidence", "")).lower() == "low":
+            sev = SEVERITIES[min(RANK[sev] + 1, RANK["info"])]
+        loc = _zizmor_primary(f["locations"])
+        note = loc["symbolic"].get("annotation", "")
+        item = finding(
+            "zizmor", f["ident"], sev, f"{f.get('desc', f['ident'])}" + (f" ({note})" if note else ""),
+            file=_zizmor_path(loc), line=loc["concrete"]["location"]["start_point"]["row"] + 1, url=f.get("url", ""),
+        )
+        # Yorumla gizlenen bulgu düşürülmez; özetin bastırılanlar listesinde görünür
+        yield {**item, "inline_ignore": ZIZMOR_INLINE_IGNORE} if f.get("ignored") else item
+
+
+def merge_semgrep_into_zizmor(findings):
+    """Aynı GitHub Actions sorununu iki araç ayrı ayrı raporlamasın; zizmor kaydı esas alınır.
+
+    Semgrep kural kimliği also_rule_ids'te kalır: o kurala yazılmış .security-ignore.yml kaydı birleşik kayıtta da
+    eşleşir. Yorumla gizlenmiş zizmor kaydı Semgrep bulgusunu yutmaz.
+    """
+    zizmor = [f for f in findings if f["tool"] == "zizmor" and not f.get("inline_ignore")]
+    absorbed, merged = set(), {}
+    for i, f in enumerate(findings):
+        if f["tool"] != "semgrep":
+            continue
+        pair = SEMGREP_TO_ZIZMOR.get(f["rule_id"].rsplit(".", 1)[-1])
+        if not pair:
+            continue
+        ident, file_level = pair
+        hit = next((z for z in zizmor if z["rule_id"] == ident and z["file"] == f["file"]
+                    and (file_level or z["line"] == f["line"])), None)
+        if hit is None:
+            continue
+        absorbed.add(i)
+        key = id(hit)
+        cur = merged.get(key, hit)
+        merged[key] = {**cur, "severity": min(cur["severity"], f["severity"], key=lambda s: RANK[s]),
+                       "also_found_by": sorted({*cur.get("also_found_by", []), "semgrep"}),
+                       "also_rule_ids": sorted({*cur.get("also_rule_ids", []), f["rule_id"]})}
+    return [merged.get(id(f), f) for i, f in enumerate(findings) if i not in absorbed]
 
 
 def parse_mobsf(data, target):
@@ -521,17 +589,23 @@ def load_ignores(target: Path):
     return active, issues
 
 
+def _rule_matches(ident: str, rule_id: str) -> bool:
+    # Semgrep kural kimliği dizinle başlar (rules.semgrep.ad); yalnızca kural adı da eşleşir
+    return ident == rule_id or fnmatch.fnmatch(rule_id, ident) or rule_id.endswith("." + ident)
+
+
 def is_ignored(f, ignores):
+    if f.get("inline_ignore"):
+        return f["inline_ignore"]
+    # zizmor'a katılan Semgrep bulgusunun eski bastırma kaydı da geçerli kalır
+    rules = [(f["rule_id"], f["tool"])] + [(r, "semgrep") for r in f.get("also_rule_ids", [])]
     for it in ignores:
         ident = str(it["id"])
-        # Semgrep kural kimliği dizinle başlar (rules.semgrep.ad); yalnızca kural adı da eşleşir
-        if (ident != f["rule_id"] and ident not in f["ids"] and not fnmatch.fnmatch(f["rule_id"], ident)
-                and not f["rule_id"].endswith("." + ident)):
+        if not any((_rule_matches(ident, rid) or ident in f["ids"]) and (not it.get("tool") or it["tool"] == tool)
+                   for rid, tool in rules):
             continue
         # Birleşmiş kayıtta başka konum kapsam dışındaysa bastırma açığı orada da gizlerdi
         if it.get("path") and not all(fnmatch.fnmatch(loc, str(it["path"])) for loc in f.get("locations") or [f["file"]]):
-            continue
-        if it.get("tool") and it["tool"] != f["tool"]:
             continue
         return it.get("reason", "gerekçe yok")
     return None
@@ -641,7 +715,8 @@ def main():
     findings, problems = [], {}
     parsers = [("gitleaks", parse_gitleaks), ("osv", parse_osv), ("bandit", parse_bandit),
                ("semgrep", parse_semgrep), ("trivy", parse_trivy), ("trivy-image", parse_trivy_image),
-               ("zap", parse_zap), ("mobsf", parse_mobsf), ("supabase", parse_supabase), ("sbom", lambda data, target: [])]
+               ("zap", parse_zap), ("mobsf", parse_mobsf), ("supabase", parse_supabase), ("zizmor", parse_zizmor),
+               ("sbom", lambda data, target: [])]
     semgrep_note = ""
     for tool, fn in parsers:
         if (out / REPORT_FILES[tool]).exists():
@@ -672,7 +747,7 @@ def main():
             problems["schemathesis"] = f"{Path(p).name}: rapor okunamadı"
 
     findings, unresolved = drop_unresolved_osv(findings, resolved)
-    findings = dedupe(findings)
+    findings = merge_semgrep_into_zizmor(dedupe(findings))
     ignores, ignore_issues = load_ignores(target)
     active, ignored = [], []
     for f in findings:

@@ -58,7 +58,14 @@ class SummarizeTest(unittest.TestCase):
 
     def test_all_tools_parsed(self):
         self.assertEqual({f["tool"] for f in self.data["findings"]},
-                         {"gitleaks", "osv", "pip-audit", "bandit", "semgrep", "trivy", "dotnet"})
+                         {"gitleaks", "osv", "pip-audit", "bandit", "semgrep", "trivy", "dotnet", "zizmor"})
+
+    def test_zizmor_findings(self):
+        injection = self.by(tool="zizmor", rule_id="template-injection")
+        self.assertEqual([(f["file"], f["line"], f["severity"]) for f in injection],
+                         [(".github/workflows/ci.yml", 13, "high")])
+        # Düşük güvenli bulgu bir derece düşer
+        self.assertEqual(self.by(tool="zizmor", rule_id="artipacked")[0]["severity"], "low")
 
     def test_sarif_shape(self):
         sarif = json.loads((self.reports / "findings.sarif").read_text())
@@ -81,6 +88,62 @@ class ParserDetailsTest(unittest.TestCase):
             {"introduced": "4.0.0"}, {"fixed": "4.0.6"}]}]}]}
         return {"results": [{"source": {"path": "C:/gecici/package-lock.json"}, "packages": [
             {"package": {"name": "form-data", "version": "4.0.5"}, "vulnerabilities": [vuln]}]}]}
+
+    def zizmor_report(self, path):
+        loc = lambda kind, row: {"symbolic": {"key": {"Local": {"verbatim_path": path}}, "annotation": "a", "kind": kind},
+                                 "concrete": {"location": {"start_point": {"row": row}}}}
+        return [{"ident": "template-injection", "desc": "d", "url": "u", "ignored": False,
+                 "determinations": {"severity": "High", "confidence": "High"},
+                 "locations": [loc("Hidden", 3), loc("Primary", 12)]},
+                {"ident": "dangerous-triggers", "desc": "d", "url": "u", "ignored": True,
+                 "determinations": {"severity": "High", "confidence": "Medium"}, "locations": [loc("Primary", 1)]}]
+
+    def test_zizmor_uses_primary_location_and_marks_inline_ignores(self):
+        found = list(self.s.parse_zizmor(self.zizmor_report("./.github/workflows/ci.yml"), Path(".")))
+        self.assertEqual([(f["rule_id"], f["file"], f["line"], bool(f.get("inline_ignore"))) for f in found],
+                         [("template-injection", ".github/workflows/ci.yml", 13, False),
+                          ("dangerous-triggers", ".github/workflows/ci.yml", 2, True)])
+        # Yorumla gizlenen bulgu düşmez, bastırılanlar listesine gider
+        self.assertTrue(self.s.is_ignored(found[1], []))
+
+    def test_zizmor_windows_path_and_missing_primary(self):
+        report = self.zizmor_report(".\\.github\\workflows\\ci.yml")
+        report[0]["locations"] = report[0]["locations"][:1]  # Primary yok: ilk konum kullanılır
+        found = next(self.s.parse_zizmor(report, Path(".")))
+        self.assertEqual((found["file"], found["line"]), (".github/workflows/ci.yml", 4))
+
+    def test_inline_ignored_zizmor_does_not_absorb_semgrep(self):
+        f = self.s.finding
+        z = {**f("zizmor", "template-injection", "high", "z", file="w.yml", line=13), "inline_ignore": "yorum"}
+        sg = f("semgrep", "x.run-shell-injection", "high", "s", file="w.yml", line=13)
+        out = self.s.merge_semgrep_into_zizmor(self.s.dedupe([z, sg]))
+        self.assertEqual(sorted(x["tool"] for x in out), ["semgrep", "zizmor"])
+
+    def test_semgrep_suppression_still_applies_after_merge(self):
+        f = self.s.finding
+        z = f("zizmor", "template-injection", "high", "z", file="w.yml", line=13)
+        sg = f("semgrep", "yaml.github-actions.security.run-shell-injection.run-shell-injection", "high", "s",
+               file="w.yml", line=13)
+        merged = self.s.merge_semgrep_into_zizmor(self.s.dedupe([z, sg]))[0]
+        ignore = {"id": "run-shell-injection", "tool": "semgrep", "path": "w.yml", "reason": "r"}
+        self.assertEqual(self.s.is_ignored(merged, [ignore]), "r")
+        self.assertIsNone(self.s.is_ignored(merged, [{**ignore, "tool": "bandit"}]))
+
+    def test_semgrep_github_actions_findings_merge_into_zizmor(self):
+        f = self.s.finding
+        z = [f("zizmor", "template-injection", "medium", "z", file="w.yml", line=13),
+             f("zizmor", "dangerous-triggers", "high", "z", file="w.yml", line=3)]
+        sg = [f("semgrep", "yaml.github-actions.security.run-shell-injection.run-shell-injection", "high", "s",
+                file="w.yml", line=13),
+              f("semgrep", "x.run-shell-injection", "high", "s", file="w.yml", line=20),
+              f("semgrep", "x.pull-request-target-code-checkout", "medium", "s", file="w.yml", line=9)]
+        out = self.s.merge_semgrep_into_zizmor(self.s.dedupe(z + sg))
+        merged = {x["rule_id"]: x for x in out if x["tool"] == "zizmor"}
+        self.assertEqual((merged["template-injection"]["severity"], merged["template-injection"]["also_found_by"]),
+                         ("high", ["semgrep"]))
+        self.assertEqual(merged["dangerous-triggers"]["also_found_by"], ["semgrep"])
+        # Başka satırdaki enjeksiyon zizmor'da yoksa Semgrep kaydı kalır
+        self.assertEqual([(x["tool"], x["line"]) for x in out if x["tool"] == "semgrep"], [("semgrep", 20)])
 
     def test_fix_version_comes_from_the_installed_branch(self):
         found = list(self.s.parse_osv(self.osv_report(), Path("."), "supabase/functions/deno.lock"))

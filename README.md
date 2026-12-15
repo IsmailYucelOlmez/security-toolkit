@@ -13,15 +13,27 @@ projelerini algılar, uygun araçları çalıştırır, sonuçları tek rapora t
 
 ## Hangi araç neyi tarar
 
-| Araç | Python | Flutter | C# / .NET | Docker / IaC |
-|---|:-:|:-:|:-:|:-:|
-| Gitleaks — sızdırılmış sırlar | ✅ | ✅ | ✅ | ✅ |
-| OSV-Scanner — bağımlılık açıkları (kilit dosyaları, `deno.lock` dahil) | ✅ | ✅ `pubspec.lock` | ✅ `packages.lock.json` | |
-| pip-audit — `requirements*.txt` | ✅ | | | |
-| Bandit — Python SAST | ✅ | | | |
-| Semgrep — `p/default` + `rules/semgrep` özel kuralları | ✅ | ✅ | ✅ | |
-| `dotnet list package --vulnerable` | | | ✅ | |
-| Trivy — Dockerfile, Terraform, Kubernetes | | | | ✅ |
+| Araç | Python | Flutter | C# / .NET | Docker / IaC | GitHub Actions |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Gitleaks — sızdırılmış sırlar | ✅ | ✅ | ✅ | ✅ | ✅ |
+| OSV-Scanner — bağımlılık açıkları (kilit dosyaları, `deno.lock` dahil) | ✅ | ✅ `pubspec.lock` | ✅ `packages.lock.json` | | |
+| pip-audit — `requirements*.txt` | ✅ | | | | |
+| Bandit — Python SAST | ✅ | | | | |
+| Semgrep — `p/default` + `rules/semgrep` özel kuralları | ✅ | ✅ | ✅ | | |
+| `dotnet list package --vulnerable` | | | ✅ | | |
+| Trivy — Dockerfile, Terraform, Kubernetes | | | | ✅ | |
+| zizmor — workflow, bileşik action ve `dependabot.yml` | | | | | ✅ |
+
+zizmor, `.github/workflows/*.yml`, `action.yml` veya `.github/dependabot.yml` bulunan depolarda çevrimdışı çalışır
+(`--offline`): şablon enjeksiyonu, `pull_request_target` gibi tehlikeli tetikleyiciler, SHA'ya sabitlenmemiş aksiyonlar,
+aşırı `permissions`, checkout kimlik bilgisinin kalması gibi sorunları bulur. GitHub API'si gerektiren denetimler
+(bilinen açıklı aksiyon, sahte commit) kapalıdır, sonuç ağa bağlı değildir. `node_modules` gibi budanan klasörler
+taranmaz. Taranan deponun `zizmor.yml` dosyası okunmaz (`--no-config`), yani PR bir denetimi kapatamaz. Düşük güvenli
+bulgular bir derece düşürülür. Semgrep aynı sorunu bulduysa tek kayıt kalır (`also_found_by: semgrep`): eşleşme aynı
+satırda aranır, `pull_request_target` checkout'u ise aynı dosyadaki tetikleyici bulgusuyla birleşir. Semgrep kural adıyla
+yazılmış bastırma kayıtları (`id: run-shell-injection`) birleşik kayıtta da geçerlidir.
+Satır içi `# zizmor: ignore[template-injection]` bulguyu bastırır ama gizlemez: bulgu özetin bastırılanlar listesinde
+görünür. Süreli bastırma için `.security-ignore.yml` içinde `tool: zizmor` ve denetim adı (`id: artipacked`).
 
 Özel Semgrep kuralları (`rules/semgrep/`) genel kural setlerinin kaçırdığı kalıpları yakalar:
 FastAPI'de `*` CORS + kimlik bilgisi, debug modu, imzasız JWT, `text(f"...")` SQL; Flutter'da
@@ -127,8 +139,8 @@ Her proje taramada toolkit'teki kodu çalıştırır; bu yüzden şablon şunlar
   özeti tutmayan dosya kurulmaz. Yükseltmek için sürüm notlarını okuyup
   `bash scripts/update-tool-checksums.sh <gitleaks> <osv-scanner> <trivy> <dotnet-sdk>` çalıştırın. Aksiyonlar commit SHA'sıyla,
   taban imaj, ZAP ve MobSF digest ile sabittir. Dependabot aksiyonları ve Dockerfile'ı günceller; ZAP digest'ini ve
-  checksum dosyasını güncellemez. `dotnet-install.sh` ile Python araçlarının paketleri özetle doğrulanmaz, Python araçları
-  yalnızca sürümle sabittir.
+  checksum dosyasını güncellemez. Python araçları (Bandit, pip-audit, Semgrep, zizmor) hash'li
+  `scripts/requirements-tools.txt` kilidinden kurulur.
 
 ### Public projelerde raporlar
 
@@ -226,7 +238,7 @@ Projenin kökünde `.security-ignore.yml`:
 bulguyu bastırmaz; bunlar, süresi dolan kayıtlar ve 30 gün içinde dolacaklar `summary.md` içinde listelenir. Semgrep'te
 yalnızca kural adı (`fastapi-debug-enabled`) yeterlidir. `path` verilirse açığın bulunduğu tüm konumlar eşleşmelidir.
 
-Satır içi: `# nosec B105`, `# nosemgrep`, `# gitleaks:allow`.
+Satır içi: `# nosec B105`, `# nosemgrep`, `# gitleaks:allow`, `# zizmor: ignore[<denetim>]`.
 
 ## Derin tarama (staging)
 
