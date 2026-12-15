@@ -357,3 +357,10 @@ Python araç sürümleri `scripts/requirements-*.in` dosyalarındadır. Sürüm�
 yeniden üretin (`uv` gerekir; yalnızca bu adım için): `bash scripts/update-python-locks.sh` (geçişli bağımlılıkları
 da yükseltmek için `--upgrade`). Kilit `.in` ile ayrışırsa birim testleri kırılır; Dependabot'un `.in` güncellediği
 PR'larda kilidi bu betikle yenileyip aynı PR'a ekleyin.
+
+`scripts/summarize.py` raporları birleştirir. Araç ayrıştırıcıları `scripts/parsers/<arac>.py` içindedir, bastırma
+`scripts/ignores.py`, SARIF ve Markdown `scripts/reporting.py` içinde üretilir. Yeni araç için
+`parsers/<arac>.py` yazın (`parse_<arac>` ve `SPEC`), `tests/fixtures/` altına gerçek bir rapor koyun ve
+`parsers/__init__.py`'deki `REGISTRY`'ye bir satır ekleyin. `tests/test_golden.py` çıktıları bayt düzeyinde
+karşılaştırır. Bilerek değişen bir çıktıyı `UPDATE_GOLDEN=1 python -m unittest discover tests -p test_golden.py`
+ile yenileyin ve farkı `tests/golden/` altında gözden geçirin.

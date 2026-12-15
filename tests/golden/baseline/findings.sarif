@@ -1,0 +1,631 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "bandit",
+          "rules": [
+            {
+              "id": "B602",
+              "shortDescription": {
+                "text": "subprocess: t"
+              },
+              "properties": {
+                "security-severity": "5.5",
+                "tags": [
+                  "security"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "B602",
+          "level": "warning",
+          "message": {
+            "text": "subprocess: t"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "backend/app/main.py"
+                },
+                "region": {
+                  "startLine": 5
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "f90b5334bf6b33bcb220b6a527845a7b"
+          }
+        }
+      ]
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "dotnet",
+          "rules": [
+            {
+              "id": "vulnerable-dependency/system-data-sqlclient",
+              "shortDescription": {
+                "text": "System.Data.SqlClient 4.8.5: bilinen a\u00e7\u0131k"
+              },
+              "helpUri": "https://github.com/advisories/GHSA-98g6-xh36-x2p7",
+              "properties": {
+                "security-severity": "8.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "vulnerable-dependency/system-text-json",
+              "shortDescription": {
+                "text": "System.Text.Json 8.0.0: bilinen a\u00e7\u0131k (dolayl\u0131 ba\u011f\u0131ml\u0131l\u0131k)"
+              },
+              "helpUri": "https://github.com/advisories/GHSA-hh2w-p6rv-4g7w",
+              "properties": {
+                "security-severity": "9.5",
+                "tags": [
+                  "security"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "vulnerable-dependency/system-data-sqlclient",
+          "level": "error",
+          "message": {
+            "text": "System.Data.SqlClient 4.8.5: bilinen a\u00e7\u0131k"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "/src/desktop/Desktop.csproj"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "db80f4ef5f221d1567dbf7cfa24a779e"
+          }
+        },
+        {
+          "ruleId": "vulnerable-dependency/system-text-json",
+          "level": "error",
+          "message": {
+            "text": "System.Text.Json 8.0.0: bilinen a\u00e7\u0131k (dolayl\u0131 ba\u011f\u0131ml\u0131l\u0131k)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "/src/desktop/Desktop.csproj"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "c3960ee47d5f3cd9c3f6737f102d306f"
+          }
+        }
+      ]
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "gitleaks",
+          "rules": [
+            {
+              "id": "gcp-api-key",
+              "shortDescription": {
+                "text": "S\u0131zd\u0131r\u0131lm\u0131\u015f s\u0131r: Google API Key"
+              },
+              "properties": {
+                "security-severity": "9.5",
+                "tags": [
+                  "security"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "gcp-api-key",
+          "level": "error",
+          "message": {
+            "text": "S\u0131zd\u0131r\u0131lm\u0131\u015f s\u0131r: Google API Key"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "mobile/lib/api.dart"
+                },
+                "region": {
+                  "startLine": 3
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "ed5bffb7f031928473fc32133da09707"
+          }
+        }
+      ]
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "osv",
+          "rules": [
+            {
+              "id": "vulnerable-dependency/requests",
+              "shortDescription": {
+                "text": "requests 2.19.0: 2 bilinen a\u00e7\u0131k (CVE-2018-18074, CVE-2023-32681)"
+              },
+              "helpUri": "https://osv.dev/vulnerability/GHSA-x84v-xcm2-53pg",
+              "properties": {
+                "security-severity": "9.5",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "vulnerable-dependency/http",
+              "shortDescription": {
+                "text": "http 0.12.0: http before 0.13.3 vulnerable to header injection"
+              },
+              "helpUri": "https://osv.dev/vulnerability/GHSA-4rgh-jx4f-qfcq",
+              "properties": {
+                "security-severity": "5.5",
+                "tags": [
+                  "security"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "vulnerable-dependency/requests",
+          "level": "error",
+          "message": {
+            "text": "requests 2.19.0: 2 bilinen a\u00e7\u0131k (CVE-2018-18074, CVE-2023-32681) \u2192 d\u00fczeltilmi\u015f s\u00fcr\u00fcm: 2.31.0"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "backend/requirements.txt"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "1667a9c41027a9c6607b392206cfe7ec"
+          }
+        },
+        {
+          "ruleId": "vulnerable-dependency/http",
+          "level": "warning",
+          "message": {
+            "text": "http 0.12.0: http before 0.13.3 vulnerable to header injection \u2192 d\u00fczeltilmi\u015f s\u00fcr\u00fcm: 0.13.3"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "mobile/pubspec.lock"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "be67688dedce6efa272566dc38e7de31"
+          }
+        }
+      ]
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "pip-audit",
+          "rules": [
+            {
+              "id": "vulnerable-dependency/requests",
+              "shortDescription": {
+                "text": "requests 2.19.0: PYSEC-2099-1"
+              },
+              "helpUri": "https://osv.dev/vulnerability/PYSEC-2099-1",
+              "properties": {
+                "security-severity": "5.5",
+                "tags": [
+                  "security"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "vulnerable-dependency/requests",
+          "level": "warning",
+          "message": {
+            "text": "requests 2.19.0: PYSEC-2099-1 \u2192 d\u00fczeltilmi\u015f s\u00fcr\u00fcm: 2.40.0"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "backend/requirements.txt"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "46b51367949a44391dc3445ec28f4edc"
+          }
+        }
+      ]
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "semgrep",
+          "rules": [
+            {
+              "id": "rules.semgrep.jwt-decode-without-verification",
+              "shortDescription": {
+                "text": "JWT imza do\u011frulamas\u0131 kapat\u0131lm\u0131\u015f"
+              },
+              "properties": {
+                "security-severity": "8.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "rules.semgrep.fastapi-debug-enabled",
+              "shortDescription": {
+                "text": "debug"
+              },
+              "properties": {
+                "security-severity": "5.5",
+                "tags": [
+                  "security"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "rules.semgrep.jwt-decode-without-verification",
+          "level": "error",
+          "message": {
+            "text": "JWT imza do\u011frulamas\u0131 kapat\u0131lm\u0131\u015f"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "backend/app/auth.py"
+                },
+                "region": {
+                  "startLine": 12
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "7269e20e4826e73132618449f7bacf78"
+          }
+        },
+        {
+          "ruleId": "rules.semgrep.fastapi-debug-enabled",
+          "level": "warning",
+          "message": {
+            "text": "debug"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "backend/app/main.py"
+                },
+                "region": {
+                  "startLine": 3
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "da8031e5028f039bd635c8b2301b63f4"
+          }
+        }
+      ]
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "trivy",
+          "rules": [
+            {
+              "id": "AVD-DS-0002",
+              "shortDescription": {
+                "text": "Image user should not be 'root': Specify at least 1 USER command in Dockerfile with non-root user as argument"
+              },
+              "helpUri": "https://avd.aquasec.com/misconfig/ds002",
+              "properties": {
+                "security-severity": "8.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "AVD-DS-0026",
+              "shortDescription": {
+                "text": "No HEALTHCHECK defined: Add HEALTHCHECK"
+              },
+              "properties": {
+                "security-severity": "2.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "AVD-DS-0002",
+          "level": "error",
+          "message": {
+            "text": "Image user should not be 'root': Specify at least 1 USER command in Dockerfile with non-root user as argument"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "backend/Dockerfile"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "db40608d41a3858f811e186286154067"
+          }
+        },
+        {
+          "ruleId": "AVD-DS-0026",
+          "level": "note",
+          "message": {
+            "text": "No HEALTHCHECK defined: Add HEALTHCHECK"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "backend/Dockerfile"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "25a529de26e2bb38c99d27b6f5174735"
+          }
+        }
+      ]
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "zizmor",
+          "rules": [
+            {
+              "id": "dependabot-cooldown",
+              "shortDescription": {
+                "text": "insufficient cooldown in Dependabot updates (insufficient implicit default-days (less than 7))"
+              },
+              "helpUri": "https://docs.zizmor.sh/audits/#dependabot-cooldown",
+              "properties": {
+                "security-severity": "5.5",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "artipacked",
+              "shortDescription": {
+                "text": "credential persistence through GitHub Actions artifacts (does not set persist-credentials: false)"
+              },
+              "helpUri": "https://docs.zizmor.sh/audits/#artipacked",
+              "properties": {
+                "security-severity": "2.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "dangerous-triggers",
+              "shortDescription": {
+                "text": "use of fundamentally insecure workflow trigger (pull_request_target is almost always used insecurely)"
+              },
+              "helpUri": "https://docs.zizmor.sh/audits/#dangerous-triggers",
+              "properties": {
+                "security-severity": "8.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "template-injection",
+              "shortDescription": {
+                "text": "code injection via template expansion (may expand into attacker-controllable code)"
+              },
+              "helpUri": "https://docs.zizmor.sh/audits/#template-injection",
+              "properties": {
+                "security-severity": "8.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "unpinned-uses",
+              "shortDescription": {
+                "text": "unpinned action reference (action is not pinned to a hash (required by blanket policy))"
+              },
+              "helpUri": "https://docs.zizmor.sh/audits/#unpinned-uses",
+              "properties": {
+                "security-severity": "8.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "dependabot-cooldown",
+          "level": "warning",
+          "message": {
+            "text": "insufficient cooldown in Dependabot updates (insufficient implicit default-days (less than 7))"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".github/dependabot.yml"
+                },
+                "region": {
+                  "startLine": 3
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "10584bdcae2c8ae3fefd3418d9ca5415"
+          }
+        },
+        {
+          "ruleId": "artipacked",
+          "level": "note",
+          "message": {
+            "text": "credential persistence through GitHub Actions artifacts (does not set persist-credentials: false)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".github/workflows/ci.yml"
+                },
+                "region": {
+                  "startLine": 9
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "d2e5f3a20ff453f8570e76af7c4a4b1a"
+          }
+        },
+        {
+          "ruleId": "dangerous-triggers",
+          "level": "error",
+          "message": {
+            "text": "use of fundamentally insecure workflow trigger (pull_request_target is almost always used insecurely)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".github/workflows/ci.yml"
+                },
+                "region": {
+                  "startLine": 3
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "ca5486c2280a5f72c340ea7f5d795b22"
+          }
+        },
+        {
+          "ruleId": "template-injection",
+          "level": "error",
+          "message": {
+            "text": "code injection via template expansion (may expand into attacker-controllable code)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".github/workflows/ci.yml"
+                },
+                "region": {
+                  "startLine": 13
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "1c73d2cb8e25b6c811a5df9b25e79f35"
+          }
+        },
+        {
+          "ruleId": "unpinned-uses",
+          "level": "error",
+          "message": {
+            "text": "unpinned action reference (action is not pinned to a hash (required by blanket policy))"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".github/workflows/ci.yml"
+                },
+                "region": {
+                  "startLine": 9
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "e2d026be570a02020f38edeb355e0f35"
+          }
+        }
+      ]
+    }
+  ]
+}

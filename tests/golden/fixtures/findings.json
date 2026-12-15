@@ -1,0 +1,436 @@
+{
+  "generated_at": "2000-01-01T00:00:00+00:00",
+  "target": "<target>",
+  "stacks": [],
+  "fail_on": "high",
+  "failed": true,
+  "complete": true,
+  "baseline": false,
+  "counts": {
+    "critical": 3,
+    "high": 6,
+    "medium": 5,
+    "low": 2,
+    "info": 0
+  },
+  "tools": [],
+  "findings": [
+    {
+      "tool": "gitleaks",
+      "rule_id": "gcp-api-key",
+      "severity": "critical",
+      "title": "Sızdırılmış sır: Google API Key",
+      "file": "mobile/lib/api.dart",
+      "line": 3,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [
+        "a1b2c3d4e5f6a7b8:mobile/lib/api.dart:gcp-api-key:3"
+      ],
+      "url": "",
+      "detail": "commit a1b2c3d4e5",
+      "also_found_by": [],
+      "locations": [
+        "mobile/lib/api.dart"
+      ],
+      "fingerprint": "ed5bffb7f031928473fc32133da09707",
+      "new": true
+    },
+    {
+      "tool": "osv",
+      "rule_id": "vulnerable-dependency/requests",
+      "severity": "critical",
+      "title": "requests 2.19.0: 2 bilinen açık (CVE-2018-18074, CVE-2023-32681)",
+      "file": "backend/requirements.txt",
+      "line": null,
+      "package": "requests",
+      "version": "2.19.0",
+      "fixed_version": "2.31.0",
+      "ids": [
+        "CVE-2018-18074",
+        "CVE-2023-32681",
+        "GHSA-j8r2-6x86-q33q",
+        "GHSA-x84v-xcm2-53pg",
+        "PYSEC-2018-28",
+        "PYSEC-2023-74"
+      ],
+      "url": "https://osv.dev/vulnerability/GHSA-x84v-xcm2-53pg",
+      "detail": "",
+      "also_found_by": [
+        "pip-audit"
+      ],
+      "locations": [
+        "backend/requirements.txt"
+      ],
+      "vulnerabilities": [
+        "CVE-2018-18074",
+        "CVE-2023-32681"
+      ],
+      "fingerprint": "1667a9c41027a9c6607b392206cfe7ec",
+      "new": true
+    },
+    {
+      "tool": "osv",
+      "rule_id": "vulnerable-dependency/http",
+      "severity": "medium",
+      "title": "http 0.12.0: http before 0.13.3 vulnerable to header injection",
+      "file": "mobile/pubspec.lock",
+      "line": null,
+      "package": "http",
+      "version": "0.12.0",
+      "fixed_version": "0.13.3",
+      "ids": [
+        "CVE-2020-35669",
+        "GHSA-4rgh-jx4f-qfcq"
+      ],
+      "url": "https://osv.dev/vulnerability/GHSA-4rgh-jx4f-qfcq",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        "mobile/pubspec.lock"
+      ],
+      "vulnerabilities": [
+        "CVE-2020-35669"
+      ],
+      "fingerprint": "be67688dedce6efa272566dc38e7de31",
+      "new": true
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B602",
+      "severity": "medium",
+      "title": "subprocess: t",
+      "file": "backend/app/main.py",
+      "line": 5,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [
+        "CWE-78"
+      ],
+      "url": "",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        "backend/app/main.py"
+      ],
+      "fingerprint": "f90b5334bf6b33bcb220b6a527845a7b",
+      "new": true
+    },
+    {
+      "tool": "semgrep",
+      "rule_id": "rules.semgrep.jwt-decode-without-verification",
+      "severity": "high",
+      "title": "JWT imza doğrulaması kapatılmış",
+      "file": "backend/app/auth.py",
+      "line": 12,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [
+        "CWE-347"
+      ],
+      "url": "",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        "backend/app/auth.py"
+      ],
+      "fingerprint": "7269e20e4826e73132618449f7bacf78",
+      "new": true
+    },
+    {
+      "tool": "semgrep",
+      "rule_id": "rules.semgrep.fastapi-debug-enabled",
+      "severity": "medium",
+      "title": "debug",
+      "file": "backend/app/main.py",
+      "line": 3,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        "backend/app/main.py"
+      ],
+      "fingerprint": "da8031e5028f039bd635c8b2301b63f4",
+      "new": true
+    },
+    {
+      "tool": "trivy",
+      "rule_id": "AVD-DS-0002",
+      "severity": "high",
+      "title": "Image user should not be 'root': Specify at least 1 USER command in Dockerfile with non-root user as argument",
+      "file": "backend/Dockerfile",
+      "line": 1,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [
+        "AVD-DS-0002",
+        "DS002"
+      ],
+      "url": "https://avd.aquasec.com/misconfig/ds002",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        "backend/Dockerfile"
+      ],
+      "fingerprint": "db40608d41a3858f811e186286154067",
+      "new": true
+    },
+    {
+      "tool": "trivy",
+      "rule_id": "AVD-DS-0026",
+      "severity": "low",
+      "title": "No HEALTHCHECK defined: Add HEALTHCHECK",
+      "file": "backend/Dockerfile",
+      "line": null,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [
+        "AVD-DS-0026",
+        "DS026"
+      ],
+      "url": "",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        "backend/Dockerfile"
+      ],
+      "fingerprint": "25a529de26e2bb38c99d27b6f5174735",
+      "new": true
+    },
+    {
+      "tool": "zizmor",
+      "rule_id": "dependabot-cooldown",
+      "severity": "medium",
+      "title": "insufficient cooldown in Dependabot updates (insufficient implicit default-days (less than 7))",
+      "file": ".github/dependabot.yml",
+      "line": 3,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "https://docs.zizmor.sh/audits/#dependabot-cooldown",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        ".github/dependabot.yml"
+      ],
+      "fingerprint": "10584bdcae2c8ae3fefd3418d9ca5415",
+      "new": true
+    },
+    {
+      "tool": "zizmor",
+      "rule_id": "artipacked",
+      "severity": "low",
+      "title": "credential persistence through GitHub Actions artifacts (does not set persist-credentials: false)",
+      "file": ".github/workflows/ci.yml",
+      "line": 9,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "https://docs.zizmor.sh/audits/#artipacked",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        ".github/workflows/ci.yml"
+      ],
+      "fingerprint": "d2e5f3a20ff453f8570e76af7c4a4b1a",
+      "new": true
+    },
+    {
+      "tool": "zizmor",
+      "rule_id": "dangerous-triggers",
+      "severity": "high",
+      "title": "use of fundamentally insecure workflow trigger (pull_request_target is almost always used insecurely)",
+      "file": ".github/workflows/ci.yml",
+      "line": 3,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "https://docs.zizmor.sh/audits/#dangerous-triggers",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        ".github/workflows/ci.yml"
+      ],
+      "fingerprint": "ca5486c2280a5f72c340ea7f5d795b22",
+      "new": true
+    },
+    {
+      "tool": "zizmor",
+      "rule_id": "template-injection",
+      "severity": "high",
+      "title": "code injection via template expansion (may expand into attacker-controllable code)",
+      "file": ".github/workflows/ci.yml",
+      "line": 13,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "https://docs.zizmor.sh/audits/#template-injection",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        ".github/workflows/ci.yml"
+      ],
+      "fingerprint": "1c73d2cb8e25b6c811a5df9b25e79f35",
+      "new": true
+    },
+    {
+      "tool": "zizmor",
+      "rule_id": "unpinned-uses",
+      "severity": "high",
+      "title": "unpinned action reference (action is not pinned to a hash (required by blanket policy))",
+      "file": ".github/workflows/ci.yml",
+      "line": 9,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "https://docs.zizmor.sh/audits/#unpinned-uses",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        ".github/workflows/ci.yml"
+      ],
+      "fingerprint": "e2d026be570a02020f38edeb355e0f35",
+      "new": true
+    },
+    {
+      "tool": "pip-audit",
+      "rule_id": "vulnerable-dependency/requests",
+      "severity": "medium",
+      "title": "requests 2.19.0: PYSEC-2099-1",
+      "file": "backend/requirements.txt",
+      "line": null,
+      "package": "requests",
+      "version": "2.19.0",
+      "fixed_version": "2.40.0",
+      "ids": [
+        "PYSEC-2099-1"
+      ],
+      "url": "https://osv.dev/vulnerability/PYSEC-2099-1",
+      "detail": "y",
+      "also_found_by": [],
+      "locations": [
+        "backend/requirements.txt"
+      ],
+      "vulnerabilities": [
+        "PYSEC-2099-1"
+      ],
+      "fingerprint": "46b51367949a44391dc3445ec28f4edc",
+      "new": true
+    },
+    {
+      "tool": "dotnet",
+      "rule_id": "vulnerable-dependency/system-data-sqlclient",
+      "severity": "high",
+      "title": "System.Data.SqlClient 4.8.5: bilinen açık",
+      "file": "/src/desktop/Desktop.csproj",
+      "line": null,
+      "package": "System.Data.SqlClient",
+      "version": "4.8.5",
+      "fixed_version": "",
+      "ids": [
+        "GHSA-98g6-xh36-x2p7"
+      ],
+      "url": "https://github.com/advisories/GHSA-98g6-xh36-x2p7",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        "/src/desktop/Desktop.csproj"
+      ],
+      "vulnerabilities": [
+        "GHSA-98g6-xh36-x2p7"
+      ],
+      "fingerprint": "db80f4ef5f221d1567dbf7cfa24a779e",
+      "new": true
+    },
+    {
+      "tool": "dotnet",
+      "rule_id": "vulnerable-dependency/system-text-json",
+      "severity": "critical",
+      "title": "System.Text.Json 8.0.0: bilinen açık (dolaylı bağımlılık)",
+      "file": "/src/desktop/Desktop.csproj",
+      "line": null,
+      "package": "System.Text.Json",
+      "version": "8.0.0",
+      "fixed_version": "",
+      "ids": [
+        "GHSA-hh2w-p6rv-4g7w"
+      ],
+      "url": "https://github.com/advisories/GHSA-hh2w-p6rv-4g7w",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        "/src/desktop/Desktop.csproj"
+      ],
+      "vulnerabilities": [
+        "GHSA-hh2w-p6rv-4g7w"
+      ],
+      "fingerprint": "c3960ee47d5f3cd9c3f6737f102d306f",
+      "new": true
+    }
+  ],
+  "ignored": [
+    {
+      "tool": "bandit",
+      "rule_id": "B403",
+      "severity": "low",
+      "title": "blacklist: pickle",
+      "file": "backend/app/cache.py",
+      "line": 1,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        "backend/app/cache.py"
+      ],
+      "ignored_reason": "iç önbellek"
+    },
+    {
+      "tool": "pip-audit",
+      "rule_id": "PYSEC-2021-142",
+      "severity": "medium",
+      "title": "pyyaml 5.3: PYSEC-2021-142",
+      "file": "backend/requirements.txt",
+      "line": null,
+      "package": "pyyaml",
+      "version": "5.3",
+      "fixed_version": "5.4",
+      "ids": [
+        "CVE-2020-14343",
+        "PYSEC-2021-142"
+      ],
+      "url": "https://osv.dev/vulnerability/PYSEC-2021-142",
+      "detail": "z",
+      "also_found_by": [],
+      "locations": [
+        "backend/requirements.txt"
+      ],
+      "ignored_reason": "kullanılmayan yol"
+    }
+  ],
+  "unresolved_osv": [],
+  "suppression_issues": [
+    {
+      "id": "fastapi-debug-enabled",
+      "status": "süresi doldu",
+      "detail": "2000-01-01"
+    }
+  ]
+}
