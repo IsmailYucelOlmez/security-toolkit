@@ -13,16 +13,16 @@ projelerini algılar, uygun araçları çalıştırır, sonuçları tek rapora t
 
 ## Hangi araç neyi tarar
 
-| Araç | Python | Flutter | C# / .NET | Docker / IaC | GitHub Actions |
-|---|:-:|:-:|:-:|:-:|:-:|
-| Gitleaks — sızdırılmış sırlar | ✅ | ✅ | ✅ | ✅ | ✅ |
-| OSV-Scanner — bağımlılık açıkları (kilit dosyaları, `deno.lock` dahil) | ✅ | ✅ `pubspec.lock` | ✅ `packages.lock.json` | | |
-| pip-audit — `requirements*.txt` | ✅ | | | | |
-| Bandit — Python SAST | ✅ | | | | |
-| Semgrep — `p/default` + `rules/semgrep` özel kuralları | ✅ | ✅ | ✅ | | |
-| `dotnet list package --vulnerable` | | | ✅ | | |
-| Trivy — Dockerfile, Terraform, Kubernetes | | | | ✅ | |
-| zizmor — workflow, bileşik action ve `dependabot.yml` | | | | | ✅ |
+| Araç | Python | Flutter | C# / .NET | Node / TS | Docker / IaC | GitHub Actions |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Gitleaks — sızdırılmış sırlar | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| OSV-Scanner — bağımlılık açıkları (kilit dosyaları, `deno.lock` dahil) | ✅ | ✅ `pubspec.lock` | ✅ `packages.lock.json` | ✅ npm/yarn/pnpm/bun | | |
+| pip-audit — `requirements*.txt` | ✅ | | | | | |
+| Bandit — Python SAST | ✅ | | | | | |
+| Semgrep — `p/default` + `rules/semgrep` özel kuralları | ✅ | ✅ | ✅ | ✅ | | |
+| `dotnet list package --vulnerable` | | | ✅ | | | |
+| Trivy — Dockerfile, Terraform, Kubernetes | | | | | ✅ | |
+| zizmor — workflow, bileşik action ve `dependabot.yml` | | | | | | ✅ |
 
 zizmor, `.github/workflows/*.yml`, `action.yml` veya `.github/dependabot.yml` bulunan depolarda çevrimdışı çalışır
 (`--offline`): şablon enjeksiyonu, `pull_request_target` gibi tehlikeli tetikleyiciler, SHA'ya sabitlenmemiş aksiyonlar,
@@ -39,8 +39,22 @@ görünür. Süreli bastırma için `.security-ignore.yml` içinde `tool: zizmor
 FastAPI'de `*` CORS + kimlik bilgisi, debug modu, imzasız JWT, `text(f"...")` SQL; Flutter'da
 gömülü API anahtarı, `SharedPreferences`'ta token, `badCertificateCallback`, şifresiz HTTP, Android manifestinde
 `usesCleartextTraffic="true"`; C#'ta birleştirmeyle kurulan `SqlCommand` ve bağlantı cümlesinde parola.
+Node/TypeScript'te: `origin: true` veya `"*"` + `credentials: true` CORS (Express `cors()`, NestJS `enableCors`),
+istek girdisinden (`req`/`request`/`ctx` nesnesi, `searchParams`) gelen adrese `fetch`/`axios`/`got`/`http`
+isteği (SSRF), istek girdisiyle `new Function`, satır içi `{__html: ...}` nesnesiyle verilen temizlenmemiş
+`dangerouslySetInnerHTML`, hiç middleware'i olmayan Express `delete/put/patch/post` route'ları, `@UseGuards` (veya
+`@Auth`/`@Roles`) olmayan NestJS yazma metotları ve `"use server"` dosyasında oturum kontrolü yapmayan
+`export async function` server action'ları. Son üçü global korumayı (NestJS `APP_GUARD`, Next.js `middleware.ts`,
+başka dosyadaki `app.use`) göremez; bu yüzden `medium` derecesindedir ve global koruma kullanıyorsanız
+`.security-ignore.yml` ile gerekçesiyle bastırılır. Kapsam dışı kalanlar: route'a verilen yetki dışı middleware
+(ör. `app.post(yol, rateLimit, h)`) korumalı sayılır; `app.route()`, parametreyle gelen `app`, ok fonksiyonu veya
+satır içi server action'lar ve değişkende tutulan CORS/`__html` nesneleri sınanmaz.
+`child_process`, `eval`, `vm`, açık yönlendirme ve doğrulanmadan çözülen JWT için `p/default` kuralları kullanılır;
+aynı satır iki kez raporlanmasın diye bunlar yerel kurallarda tekrarlanmaz. Kurallar yalnızca `.js/.jsx/.ts/.tsx`
+dosyalarına uygulanır, `package.json` olmayan (ör. Deno, `wwwroot`) kodda da çalışır. Supabase anahtarları Gitleaks'te,
+Edge Function JWT doğrulaması Supabase denetiminde kalır; Node kuralları bunlarla çakışmaz.
 
-`package.json` algılanır ama Node'a özel araç çalışmaz: kilit dosyaları OSV-Scanner, kod `p/default` kuralları ile taranır.
+Node projelerinde kilit dosyaları OSV-Scanner ile taranır.
 `deno.lock` içindeki npm paketleri de taranır ve SBOM'a eklenir; bulgular `deno.lock` konumuyla raporlanır.
 Gitleaks `rules/gitleaks.toml` ile çalışır: Supabase `sb_publishable_` anahtarı sır sayılmaz, `sb_secret_` sayılır.
 Eski biçim Supabase JWT'lerinde rol okunur: `anon` anahtarı `low`, `service_role` anahtarı `critical` olarak raporlanır.

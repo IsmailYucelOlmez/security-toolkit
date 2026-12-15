@@ -1,0 +1,241 @@
+# Express, NestJS, Next.js ve React için yerel kurallar. p/default'un zaten bulduğu kalıplar (child_process, eval,
+# vm modülü, açık yönlendirme, jwt.decode, "none" algoritması) burada tekrar edilmez; aynı satır iki kez raporlanmasın.
+# Derece: severity ERROR → high, WARNING → medium; metadata.impact varsa derece ondan alınır (parsers/semgrep.py),
+# bu yüzden WARNING kurallarında impact MEDIUM'dur. Yetki kuralları global korumayı (APP_GUARD, middleware.ts,
+# başka dosyadaki app.use) göremez; varsayılan high eşiğini kırmasınlar diye medium kalırlar.
+rules:
+  - id: node-cors-credentials-any-origin
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      CORS her kaynağa izin veriyor (origin: true isteği yapan siteyi yansıtır) ve kimlik bilgili isteklere açık.
+      Herhangi bir site kullanıcının oturum çerezleriyle API'ye istek atıp yanıtı okuyabilir. origin'e yalnızca
+      kendi alan adlarınızın listesini verin.
+    metadata: {cwe: ['CWE-942: Permissive Cross-domain Policy'], category: security, confidence: HIGH, impact: HIGH}
+    patterns:
+      - pattern-either:
+          - pattern: 'cors({..., credentials: true, ...})'
+          - pattern: '$APP.enableCors({..., credentials: true, ...})'
+      - pattern-either:
+          - pattern: '$F({..., origin: true, ...})'
+          - pattern: '$F({..., origin: "*", ...})'
+          - pattern: '$APP.$F({..., origin: true, ...})'
+          - pattern: '$APP.$F({..., origin: "*", ...})'
+
+  - id: node-ssrf-user-controlled-url
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      İstek yapılan adres istek girdisinden geliyor. Saldırgan sunucuya iç ağdaki servisleri veya bulut meta veri
+      adresini (169.254.169.254) çağırtabilir; sabit taban adrese kodlanmadan eklenen yol da ../ ile aynı sunucunun
+      başka uçlarına gidebilir. Adresi izin verilen alan adları listesine göre doğrulayın ya da girdiyi
+      encodeURIComponent ile kodlayıp sabit taban adrese ekleyin.
+    metadata: {cwe: ['CWE-918: Server-Side Request Forgery (SSRF)'], category: security, confidence: MEDIUM, impact: MEDIUM}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.params
+              - pattern: $REQ.body
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: (?i)^(req|request|ctx|context|c\.req|event)$
+      - patterns:
+          - pattern: $URL.searchParams.get(...)
+          - metavariable-regex:
+              metavariable: $URL
+              regex: (?i).*(req|request|nexturl)
+    pattern-sanitizers:
+      - pattern: encodeURIComponent(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: fetch($U, ...)
+              - pattern: axios($U, ...)
+              - pattern: axios.$M($U, ...)
+              - pattern: got($U, ...)
+              - pattern: got.$M($U, ...)
+              - pattern: http.get($U, ...)
+              - pattern: http.request($U, ...)
+              - pattern: https.get($U, ...)
+              - pattern: https.request($U, ...)
+          - focus-metavariable: $U
+
+  - id: node-dynamic-code-user-input
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      İstek girdisi Function kurucusuyla kod olarak çalıştırılıyor; saldırgan sunucuda komut çalıştırabilir.
+      Girdiyi kod yerine veri olarak işleyin.
+    metadata: {cwe: ["CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"], category: security, confidence: HIGH, impact: HIGH}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.params
+              - pattern: $REQ.body
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: (?i)^(req|request|ctx|context|c\.req|event)$
+      - patterns:
+          - pattern: $URL.searchParams.get(...)
+          - metavariable-regex:
+              metavariable: $URL
+              regex: (?i).*(req|request|nexturl)
+    pattern-sinks:
+      - pattern-either:
+          - pattern: new Function(...)
+          - pattern: Function(...)
+
+  - id: react-dangerously-set-inner-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      dangerouslySetInnerHTML ile değişken HTML basılıyor. İçerik kullanıcıdan geliyorsa XSS'e yol açar.
+      Metin olarak basın ya da DOMPurify.sanitize(...) ile temizleyin.
+    metadata: {cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"], category: security, confidence: MEDIUM, impact: MEDIUM}
+    patterns:
+      - pattern: '{__html: $X}'
+      - pattern-inside: <$EL dangerouslySetInnerHTML={...} />
+      - pattern-not: '{__html: "..."}'
+      - pattern-not: '{__html: DOMPurify.sanitize(...)}'
+      - pattern-not: '{__html: $P.sanitize(...)}'
+      - pattern-not: '{__html: sanitizeHtml(...)}'
+      # JSON-LD betikleri: JSON.stringify çıktısı HTML olarak yorumlanmaz
+      - pattern-not: '{__html: JSON.stringify(...)}'
+
+  - id: express-mutating-route-without-auth
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Veri değiştiren Express route'unda hiç middleware yok, yani kimlik doğrulama da görünmüyor. Route'a yetki
+      middleware'i ekleyin (ör. app.delete(yol, requireAuth, handler)). Koruma başka dosyada global olarak
+      uygulanıyorsa bu bulguyu .security-ignore.yml ile gerekçesiyle bastırın.
+    metadata: {cwe: ['CWE-306: Missing Authentication for Critical Function'], category: security, confidence: LOW, impact: MEDIUM}
+    match:
+      all:
+        - any:
+            - inside: |
+                $APP = express();
+                ...
+            - inside: |
+                $APP = express.Router(...);
+                ...
+            - inside: |
+                $APP = Router(...);
+                ...
+        - any:
+            - $APP.delete($PATH, $HANDLER)
+            - $APP.put($PATH, $HANDLER)
+            - $APP.patch($PATH, $HANDLER)
+            - $APP.post($PATH, $HANDLER)
+        - not:
+            inside:
+              all:
+                - any:
+                    - |
+                      $APP.use($MW);
+                      ...
+                    - |
+                      $APP.use($MOUNT, $MW);
+                      ...
+              where:
+                # Yalnızca erişimi reddeden middleware adları; session(), passport.initialize() koruma sağlamaz
+                - metavariable: $MW
+                  regex: (?i).*(requireauth|requireuser|requirelogin|requiresauth|isauthenticated|ensureauthenticated|ensureloggedin|authenticate|authmiddleware|authguard|checkjwt|verifytoken|verifyjwt|jwtauth|expressjwt|protect|clerkmiddleware)
+
+  - id: nestjs-mutation-without-guard
+    languages: [typescript]
+    severity: WARNING
+    message: >-
+      Veri değiştiren NestJS metodunda veya controller sınıfında @UseGuards yok. Global guard (APP_GUARD)
+      kullanmıyorsanız @UseGuards(...) ekleyin; kullanıyorsanız bu bulguyu .security-ignore.yml ile gerekçesiyle
+      bastırın.
+    metadata: {cwe: ['CWE-306: Missing Authentication for Critical Function'], category: security, confidence: LOW, impact: MEDIUM}
+    patterns:
+      - pattern-inside: |
+          @Controller(...)
+          class $C { ... }
+      - pattern-either:
+          - pattern: |
+              @Delete(...)
+              $M(...) { ... }
+          - pattern: |
+              @Put(...)
+              $M(...) { ... }
+          - pattern: |
+              @Patch(...)
+              $M(...) { ... }
+          - pattern: |
+              @Post(...)
+              $M(...) { ... }
+      # @UseGuards'ı saran yaygın bileşik dekoratörler (applyDecorators) ve bilerek açık bırakılan uçlar
+      - pattern-not: |
+          @UseGuards(...)
+          $M(...) { ... }
+      - pattern-not: |
+          @Auth(...)
+          $M(...) { ... }
+      - pattern-not: |
+          @Roles(...)
+          $M(...) { ... }
+      - pattern-not: |
+          @Authorized(...)
+          $M(...) { ... }
+      - pattern-not: |
+          @Public(...)
+          $M(...) { ... }
+      - pattern-not-inside: |
+          @UseGuards(...)
+          class $C { ... }
+      - pattern-not-inside: |
+          @Auth(...)
+          class $C { ... }
+      - pattern-not-inside: |
+          @Roles(...)
+          class $C { ... }
+
+  - id: next-server-action-without-auth
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      Next.js server action'ı herkese açık bir uç noktadır ama içinde oturum kontrolü görünmüyor. Action'ın
+      başında oturumu doğrulayın (ör. const session = await auth(); if (!session) throw ...).
+    metadata: {cwe: ['CWE-862: Missing Authorization'], category: security, confidence: LOW, impact: MEDIUM}
+    match:
+      all:
+        - inside: |
+            "use server";
+            ...
+        - |
+          export async function $F(...) { ... }
+        - not:
+            all:
+              - any:
+                  - |
+                    export async function $F(...) {
+                      ...
+                      $AUTH(...);
+                      ...
+                    }
+                  - |
+                    export async function $F(...) {
+                      ...
+                      $V = await $AUTH(...);
+                      ...
+                    }
+                  - |
+                    export async function $F(...) {
+                      ...
+                      if (<... $AUTH(...) ...>) $BODY
+                      ...
+                    }
+            where:
+              # Son ad parçasına bakılır: supabase.auth.getUser eşleşir, prisma.session.deleteMany eşleşmez
+              - metavariable: $AUTH
+                regex: (?i)^(?:[\w$]+\.)*(auth|getserversession|getsession|currentuser|getcurrentuser|getuser|requireuser|requireadmin|requireauth|verifysession|validaterequest|isadmin|isauthenticated|checkauth|assert\w*)$
+      where:
+        - metavariable: $F
+          regex: ^(?!(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$)

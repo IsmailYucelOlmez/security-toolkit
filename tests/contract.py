@@ -49,12 +49,14 @@ def a(q, db, raw, cmd):
     "web/service.ts": f'const supabaseKey = "{supabase_jwt("service_role")}";\n',
     ".github/workflows/ci.yml": "on: pull_request\npermissions: {}\njobs:\n  t:\n    runs-on: ubuntu-latest\n"
                                 "    steps:\n      - run: echo \"${{ github.event.pull_request.title }}\"\n",
+    "web/server.js": 'const express = require("express");\nconst cors = require("cors");\nconst app = express();\n'
+                     'app.use(cors({ origin: true, credentials: true }));\n',
     "web/secret.html": '<div data-api-key="' + "sb_secret_" + "Zk3Vq8Lm2Xw9Rt5Ny7Pb4Hd6Gf1Js0Ac" + '"></div>\n',
 }
 EXPECTED_TOOLS = {"gitleaks", "osv", "bandit", "semgrep", "trivy", "zizmor"}
 EXPECTED_RULES = {"rules.semgrep.fastapi-debug-enabled", "rules.semgrep.sqlalchemy-text-fstring",
                   "rules.semgrep.dart-bad-certificate-callback", "rules.semgrep.android-cleartext-traffic", "B602",
-                  "template-injection"}
+                  "template-injection", "rules.semgrep.node-cors-credentials-any-origin"}
 
 
 def main():
