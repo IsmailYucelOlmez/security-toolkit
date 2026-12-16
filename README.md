@@ -81,7 +81,8 @@ Wildcard CORS da bulgu sayılmaz, çünkü Bearer token kullanan API'lerde tek b
 
 1. Bu klasörü GitHub'da **`security-toolkit`** adlı bir repo olarak yayınlayın. İçinde sır yok;
    **public** olması en kolayı. Private olacaksa projelerde `TOOLKIT_TOKEN` secret'ı gerekir.
-2. `.github/workflows/selftest.yml` ilk push'ta testleri, `docker-publish.yml` imajı GHCR'ye yayınlar.
+2. `.github/workflows/selftest.yml` ilk push'ta testleri, `docker-publish.yml` imajı GHCR'ye yayınlar. Yayın önce
+   testleri ve self-scan'i çalıştırır, sonra imajı tarar, imzalar ve attestation ekler (bkz. [İmajı doğrulama](#imajı-doğrulama)).
 3. Kararlı bir sürüm etiketi koyun: `git tag v2.0.3 && git push --tags` (projelerde `@v2.0.3` kullanın).
    Şablon varsayılan olarak `v2.0.3` kullanır; bu etiket yoksa projelerde tarama başlamaz.
    Yeni sürüm hazırlarken `copier.yml`, `examples/security.yml` ve `security-scan.yml` ile `deep-scan.yml` içindeki
@@ -223,6 +224,34 @@ için `--user` verin; Docker Desktop'ta (Windows/macOS) gerekmez. Eski sürümü
 `security-reports` klasörü yazılamıyorsa silin.
 
 Windows'ta: `docker\scan.ps1 -Path C:\Projeler\DurusMerkezi`
+
+### İmajı doğrulama
+
+`docker-publish.yml` yalnızca `main` ve `v*` etiketlerinden yayın yapar ve şu sırayı izler: birim/sözleşme testleri ve
+self-scan (`selftest.yml`), duman testi, imajın etiketsiz (digest olarak) yüklenmesi, yüklenen digest'in Trivy
+taraması (düzeltmesi yayınlanmış high/critical açık varsa durur), Cosign ile anahtarsız imza (Sigstore, GitHub OIDC),
+SLSA build provenance ve CycloneDX SBOM attestation'ı, bunların doğrulanması. `latest`, sürüm ve `sha-*` etiketleri
+ancak bunların hepsi geçerse bu digest'e taşınır; bir adım kırılırsa etiketler önceki imajda kalır.
+
+```bash
+IMAGE=ghcr.io/owner/security-toolkit:latest   # GHCR yolu küçük harf
+REPO=Owner/security-toolkit                   # GitHub'daki yazımıyla (büyük/küçük harf önemli)
+cosign verify "$IMAGE" \
+  --certificate-identity-regexp "^https://github\.com/$REPO/\.github/workflows/docker-publish\.yml@refs/(heads/main|tags/v.+)\$" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+gh attestation verify "oci://$IMAGE" --repo "$REPO" --signer-workflow "$REPO/.github/workflows/docker-publish.yml"
+gh attestation verify "oci://$IMAGE" --repo "$REPO" --signer-workflow "$REPO/.github/workflows/docker-publish.yml" \
+  --predicate-type https://cyclonedx.org/bom
+```
+
+Yayın job'u bunların eşdeğerini, kimliği tam ref ile ve digest üzerinden, etiketlemeden önce çalıştırır. Doğrulamayı
+imzanın ait olduğu digest'e sabitlemek için imajı `ghcr.io/owner/security-toolkit@sha256:...` ile çekin. İmzalar
+cosign v3'ün yeni bundle biçimindedir; eski cosign sürümleri doğrulayamayabilir. Regex her `v*` etiketini kabul
+ettiği için toolkit reposunda `v*` etiketlerini bir ruleset ile koruyun.
+
+Anahtarsız imza, repo ve workflow adını herkese açık Sigstore şeffaflık kaydına (Rekor) yazar. GitHub attestation'ları
+private repolarda yalnızca GitHub Enterprise Cloud'da çalışır; toolkit'i private ve Enterprise'sız yayınlıyorsanız
+yayın attestation adımında durur ve etiketler taşınmaz.
 
 ## Windows'ta Docker'sız kullanım
 

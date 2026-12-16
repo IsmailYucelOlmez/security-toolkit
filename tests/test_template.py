@@ -135,6 +135,75 @@ class InstallIntegrityTest(unittest.TestCase):
         self.assertNotIn(users[-1], ("root", "0"))
 
 
+class ReleaseGateTest(unittest.TestCase):
+    # Etiket en son taşınır: önceki adımlardan biri kırılırsa latest/sürüm etiketi taranmamış ya da imzasız imaja gitmez
+    PUBLISH = ("Duman testi", "Digest olarak yükle", "İmaj taraması", "Cosign ile imzala", "Build provenance", "SBOM",
+               "SBOM attestation", "İmza ve attestation'ları doğrula", "Etiketle")
+    PUBLISH_PATH = ("docker-publish.yml", "selftest.yml")
+
+    def setUp(self):
+        self.workflow = read(".github", "workflows", "docker-publish.yml")
+        self.top, self.jobs = self.workflow.split("\njobs:\n", 1)
+        self.build = self.jobs.split("\n  build:\n", 1)[1]
+        self.steps = {m.group(1): m.start() for m in re.finditer(r"(?m)^      - name: (.+)$", self.build)}
+
+    def step(self, name):
+        start = self.steps[name]
+        later = [pos for pos in self.steps.values() if pos > start]
+        return self.build[start:min(later, default=len(self.build))]
+
+    def test_publish_waits_for_tests_and_self_scan(self):
+        self.assertIn("workflow_call:", read(".github", "workflows", "selftest.yml"))
+        self.assertRegex(self.jobs, r"(?m)^  selftest:\n    uses: \./\.github/workflows/selftest\.yml$")
+        self.assertRegex(self.build.split("\n    steps:\n")[0], r"(?m)^    needs: selftest$")
+
+    def test_only_main_and_version_tags_publish(self):
+        self.assertIn("if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')", self.build)
+
+    def test_signing_permissions_are_scoped_to_the_publish_job(self):
+        # Testler ve self-scan (projenin kodunu çalıştırır) OIDC token alamamalı
+        code = lambda text: "\n".join(line.split("#")[0] for line in text.splitlines())  # noqa: E731
+        self.assertNotRegex(code(self.top), r": write\b")
+        self.assertNotIn("id-token", code(self.jobs.split("\n  build:\n")[0]))
+        self.assertNotRegex(code(read(".github", "workflows", "selftest.yml")), r": write\b")
+        self.assertEqual(self.workflow.count("id-token: write"), 1)
+
+    def test_publish_steps_run_in_order(self):
+        missing = [name for name in self.PUBLISH if name not in self.steps]
+        self.assertEqual(missing, [])
+        self.assertEqual([self.steps[name] for name in self.PUBLISH], sorted(self.steps[name] for name in self.PUBLISH))
+
+    def test_only_the_last_step_moves_tags(self):
+        # Etiketleri yalnızca imagetools create taşır; yükleme digest olarak yapılır
+        upload = self.step("Digest olarak yükle")
+        self.assertIn("push-by-digest=true", upload)
+        self.assertNotRegex(upload, r"(?m)^\s+tags:")
+        self.assertEqual(len(re.findall(r"steps\.meta\.outputs\.tags", self.build)), 1)
+        self.assertIn("steps.meta.outputs.tags", self.step("Etiketle"))
+        self.assertIn("imagetools create --prefer-index=false", self.step("Etiketle"))
+
+    def test_image_scan_blocks_on_fixable_high_and_critical(self):
+        scan = self.step("İmaj taraması")
+        for flag in ("--severity HIGH,CRITICAL", "--ignore-unfixed", "--exit-code 1", '"$IMAGE@$DIGEST"'):
+            self.assertIn(flag, scan)
+
+    def test_verification_pins_identity_and_predicates(self):
+        verify = self.step("İmza ve attestation'ları doğrula")
+        self.assertIn("docker-publish.yml@$GITHUB_REF", verify)
+        self.assertEqual(verify.count('--signer-workflow "$REPO/.github/workflows/docker-publish.yml"'), 2)
+        self.assertIn("--predicate-type https://cyclonedx.org/bom", verify)
+
+    def test_readme_verifies_the_same_signer(self):
+        readme = read("README.md")
+        self.assertIn(r"/\.github/workflows/docker-publish\.yml@refs/(heads/main|tags/v.+)", readme)
+        self.assertEqual(readme.count('--signer-workflow "$REPO/.github/workflows/docker-publish.yml"'), 2)
+
+    def test_third_party_actions_are_pinned_to_a_commit(self):
+        for name in self.PUBLISH_PATH:
+            for action in re.findall(r"uses: ([^\s.][^\s]*)", read(".github", "workflows", name)):
+                self.assertRegex(action, r"@[0-9a-f]{40}$", f"{name}: {action}")
+
+
 def template_default_ref():
     return re.search(r"^toolkit_ref:.*?^\s+default: (\S+)$", read("copier.yml"), re.M | re.S).group(1)
 

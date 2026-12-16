@@ -6,6 +6,7 @@ on:
     branches: [main]
   schedule:
     - cron: "23 5 * * 1"   # haftalık: araç çıktıları ve kural kayıt defteri değişmiş mi
+  workflow_call:   # docker-publish yayından önce çağırır; biri kırılırsa imaj yayınlanmaz
 
 permissions:
   contents: read
