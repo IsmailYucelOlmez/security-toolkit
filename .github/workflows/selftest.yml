@@ -85,6 +85,11 @@ jobs:
           pytest examples/authz -q
       - name: Kabuk betikleri
         run: shellcheck -S warning scripts/*.sh docker/*.sh
+      # Söz dizimi, expression ve needs hataları; runner'daki shellcheck ile run: bloklarını da denetler
+      - name: Workflow'lar
+        run: |
+          bash scripts/install-tools.sh --only actionlint
+          ~/.security-tools/bin/actionlint
       - name: Semgrep kurallarını doğrula
         run: |
           pip install -q --require-hashes --only-binary=:all: -r scripts/requirements-tools.txt

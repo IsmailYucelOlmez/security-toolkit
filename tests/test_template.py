@@ -204,6 +204,29 @@ class ReleaseGateTest(unittest.TestCase):
                 self.assertRegex(action, r"@[0-9a-f]{40}$", f"{name}: {action}")
 
 
+class WorkflowLintTest(unittest.TestCase):
+    PLATFORMS = ("linux_amd64.tar.gz", "linux_arm64.tar.gz", "darwin_amd64.tar.gz", "darwin_arm64.tar.gz",
+                 "windows_amd64.zip")
+
+    def test_selftest_lints_workflows_with_a_pinned_actionlint(self):
+        selftest = read(".github", "workflows", "selftest.yml")
+        self.assertIn("bash scripts/install-tools.sh --only actionlint", selftest)
+        self.assertRegex(selftest, r"(?m)^\s+~/\.security-tools/bin/actionlint$")
+
+    def test_actionlint_has_a_checksum_for_every_platform(self):
+        rows = [line.split() for line in read("scripts", "tool-checksums.txt").splitlines()
+                if line.startswith("actionlint ")]
+        self.assertEqual(len({row[1] for row in rows}), 1)
+        self.assertEqual(sorted(row[2].split("_", 2)[2] for row in rows), sorted(self.PLATFORMS))
+        for row in rows:
+            self.assertRegex(row[3], r"^[0-9a-f]{64}$")
+
+    def test_default_install_does_not_include_actionlint(self):
+        # Hedef projelerin kurulumu değişmez; actionlint yalnızca geliştirme aracı
+        default = re.search(r'(?m)^ONLY="([^"]+)"$', read("scripts", "install-tools.sh")).group(1)
+        self.assertNotIn("actionlint", default.split(","))
+
+
 def template_default_ref():
     return re.search(r"^toolkit_ref:.*?^\s+default: (\S+)$", read("copier.yml"), re.M | re.S).group(1)
 

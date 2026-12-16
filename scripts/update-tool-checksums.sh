@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # scripts/tool-checksums.txt dosyasını üretir: install-tools.sh yalnızca buradaki sürüm ve özetleri kabul eder.
 #
-#   scripts/update-tool-checksums.sh <gitleaks-sürümü> <osv-scanner-sürümü> <trivy-sürümü> <dotnet-sdk-sürümü>
+#   scripts/update-tool-checksums.sh <gitleaks-sürümü> <osv-scanner-sürümü> <trivy-sürümü> <dotnet-sdk-sürümü> <actionlint-sürümü>
 #
 # Özetler yayımcının kendi checksum dosyasından alınır. Yeni sürümü sürüm notlarını okuduktan sonra verin:
 # bu betik sürümün güvenilir olduğunu değil, yalnızca sonradan değişmediğini garanti eder.
 set -euo pipefail
 
-[[ $# -eq 4 ]] || { sed -n '2,7p' "$0"; exit 2; }
-gitleaks="${1#v}"; osv="${2#v}"; trivy="${3#v}"; dotnet="${4#v}"
+[[ $# -eq 5 ]] || { sed -n '2,7p' "$0"; exit 2; }
+gitleaks="${1#v}"; osv="${2#v}"; trivy="${3#v}"; dotnet="${4#v}"; actionlint="${5#v}"
 if python3 -c '' >/dev/null 2>&1; then PYTHON=python3; else PYTHON=python; fi
 out="$(dirname "$0")/tool-checksums.txt"
 tmp="$(mktemp)"
@@ -39,6 +39,11 @@ add trivy "$trivy" "https://github.com/aquasecurity/trivy/releases/download/v$tr
   "trivy_${trivy}_Linux-64bit.tar.gz" "trivy_${trivy}_Linux-ARM64.tar.gz" \
   "trivy_${trivy}_macOS-64bit.tar.gz" "trivy_${trivy}_macOS-ARM64.tar.gz" \
   "trivy_${trivy}_windows-64bit.zip"
+# actionlint yalnızca toolkit'in kendi workflow'larını denetler (selftest); varsayılan kurulumda yok
+add actionlint "$actionlint" "https://github.com/rhysd/actionlint/releases/download/v$actionlint/actionlint_${actionlint}_checksums.txt" \
+  "actionlint_${actionlint}_linux_amd64.tar.gz" "actionlint_${actionlint}_linux_arm64.tar.gz" \
+  "actionlint_${actionlint}_darwin_amd64.tar.gz" "actionlint_${actionlint}_darwin_arm64.tar.gz" \
+  "actionlint_${actionlint}_windows_amd64.zip"
 # .NET SDK: checksum dosyası yok; Microsoft'un sürüm meta verisindeki SHA-512 kullanılır (yalnızca Linux/macOS)
 curl -fsSL --retry 3 "https://builds.dotnet.microsoft.com/dotnet/release-metadata/${dotnet%%.*}.0/releases.json" |
   "$PYTHON" -c '

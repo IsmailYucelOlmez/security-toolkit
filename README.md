@@ -152,7 +152,7 @@ Her proje taramada toolkit'teki kodu çalıştırır; bu yüzden şablon şunlar
 - **Sır tarayıcı:** Betterleaks kararlı v2 yayımlanana kadar (şu an `v2.0.0-rc.6`) Gitleaks'te kalınır; RC sürüm kurulmaz.
 - **Araç bütünlüğü:** Gitleaks, OSV-Scanner ve Trivy `scripts/tool-checksums.txt` içindeki sürümle kurulur, SHA-256
   özeti tutmayan dosya kurulmaz. Yükseltmek için sürüm notlarını okuyup
-  `bash scripts/update-tool-checksums.sh <gitleaks> <osv-scanner> <trivy> <dotnet-sdk>` çalıştırın. Aksiyonlar commit SHA'sıyla,
+  `bash scripts/update-tool-checksums.sh <gitleaks> <osv-scanner> <trivy> <dotnet-sdk> <actionlint>` çalıştırın. Aksiyonlar commit SHA'sıyla,
   taban imaj, ZAP ve MobSF digest ile sabittir. Dependabot aksiyonları ve Dockerfile'ı günceller; ZAP digest'ini ve
   checksum dosyasını güncellemez. Python araçları (Bandit, pip-audit, Semgrep, zizmor) hash'li
   `scripts/requirements-tools.txt` kilidinden kurulur.
@@ -392,7 +392,7 @@ PYTHONUTF8=1 semgrep --test --metrics=off --config rules/semgrep tests/semgrep  
 python tests/contract.py     # install-tools.sh gerekir: gerçek araç çıktılarını sınar
 python tests/e2e_authz.py    # pip install --require-hashes --only-binary=:all: -r scripts/requirements-deep.txt gerekir
 shellcheck scripts/*.sh docker/*.sh
-actionlint
+bash scripts/install-tools.sh --only actionlint && ~/.security-tools/bin/actionlint   # selftest de çalıştırır
 bash scripts/scan.sh --path . --fail-on high   # self-scan; kabul edilen bulgular kökteki .security-ignore.yml'de
 ```
 

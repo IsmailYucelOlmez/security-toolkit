@@ -2,6 +2,7 @@
 # Güvenlik tarama araçlarını tek bir dizine kurar.
 #
 #   scripts/install-tools.sh [--with-dotnet] [--only gitleaks,osv,trivy,python]
+#   scripts/install-tools.sh --only actionlint   # yalnızca geliştirme: workflow denetimi, varsayılanda kurulmaz
 #
 # Kurulum dizini: $SECURITY_TOOLS_DIR (varsayılan: ~/.security-tools)
 # Sürümler ve SHA-256 (.NET için SHA-512) özetleri scripts/tool-checksums.txt dosyasındadır; özeti tutmayan dosya kurulmaz.
@@ -18,7 +19,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --with-dotnet) WITH_DOTNET=1 ;;
     --only) ONLY="$2"; shift ;;
-    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
     *) echo "Bilinmeyen seçenek: $1" >&2; exit 2 ;;
   esac
   shift
@@ -125,6 +126,20 @@ install_python_tools() {
   log "python araçları: $("$venv_bin/bandit" --version 2>/dev/null | head -1), pip-audit, semgrep, zizmor"
 }
 
+install_actionlint() {
+  local v; v="$(pinned_version actionlint)"
+  local tmp; tmp="$(mktemp -d)"
+  if [[ $os == windows ]]; then
+    require_windows_amd64 actionlint
+    fetch_verified "https://github.com/rhysd/actionlint/releases/download/v${v}/actionlint_${v}_windows_amd64.zip" "$tmp/a.zip"
+    unzip_to "$tmp/a.zip" "$tmp" && cp "$tmp/actionlint.exe" "$BIN_DIR/actionlint.exe"
+  else
+    fetch_verified "https://github.com/rhysd/actionlint/releases/download/v${v}/actionlint_${v}_${os}_${arch}.tar.gz" "$tmp/a.tgz"
+    tar -xzf "$tmp/a.tgz" -C "$tmp" actionlint && install -m 0755 "$tmp/actionlint" "$BIN_DIR/actionlint"
+  fi
+  rm -rf "$tmp"; log "actionlint $v"
+}
+
 # SDK arşivi sürümü sabit indirilir ve Microsoft'un yayımladığı SHA-512 ile doğrulanır
 # (dotnet-install.sh doğrulamasız çalıştırılmaz).
 install_dotnet() {
@@ -144,6 +159,7 @@ want gitleaks && install_gitleaks
 want osv      && install_osv
 want trivy    && install_trivy
 want python   && install_python_tools
+want actionlint && install_actionlint
 (( WITH_DOTNET )) && install_dotnet
 
 # GitHub Actions içindeysek PATH'e kalıcı ekle
