@@ -5,6 +5,87 @@
     {
       "tool": {
         "driver": {
+          "name": "actionlint",
+          "rules": [
+            {
+              "id": "job-needs",
+              "shortDescription": {
+                "text": "job \"build\" needs job \"lint\" which does not exist in this workflow"
+              },
+              "helpUri": "https://github.com/rhysd/actionlint/blob/main/docs/checks.md",
+              "properties": {
+                "security-severity": "2.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "expression",
+              "shortDescription": {
+                "text": "property \"missing\" is not defined in object type {}"
+              },
+              "helpUri": "https://github.com/rhysd/actionlint/blob/main/docs/checks.md",
+              "properties": {
+                "security-severity": "2.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "job-needs",
+          "level": "note",
+          "message": {
+            "text": "job \"build\" needs job \"lint\" which does not exist in this workflow"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".github/workflows/ci.yml"
+                },
+                "region": {
+                  "startLine": 5
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "d897a243301d04f8c51bb7f27d4e82e2"
+          }
+        },
+        {
+          "ruleId": "expression",
+          "level": "note",
+          "message": {
+            "text": "property \"missing\" is not defined in object type {}"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".github/workflows/ci.yml"
+                },
+                "region": {
+                  "startLine": 14
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "49618dbd48589cf66af9cbd79d1aeec0"
+          }
+        }
+      ]
+    },
+    {
+      "tool": {
+        "driver": {
           "name": "semgrep",
           "rules": [
             {

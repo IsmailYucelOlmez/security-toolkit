@@ -9,8 +9,8 @@ import json
 import sys
 from pathlib import Path
 
-from . import (bandit, dotnet, gitleaks, mobsf, osv, pip_audit, sbom, schemathesis, semgrep, supabase, trivy, zap,
-               zizmor)
+from . import (actionlint, bandit, dotnet, gitleaks, mobsf, osv, pip_audit, sbom, schemathesis, semgrep, supabase,
+               trivy, zap, zizmor)
 from .common import ToolSpec
 
 REGISTRY: tuple[ToolSpec, ...] = (
@@ -24,6 +24,7 @@ REGISTRY: tuple[ToolSpec, ...] = (
     mobsf.SPEC,
     supabase.SPEC,
     zizmor.SPEC,
+    actionlint.SPEC,
     sbom.SPEC,
     osv.DENO_SPEC,
     pip_audit.SPEC,

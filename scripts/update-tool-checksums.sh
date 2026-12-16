@@ -39,7 +39,6 @@ add trivy "$trivy" "https://github.com/aquasecurity/trivy/releases/download/v$tr
   "trivy_${trivy}_Linux-64bit.tar.gz" "trivy_${trivy}_Linux-ARM64.tar.gz" \
   "trivy_${trivy}_macOS-64bit.tar.gz" "trivy_${trivy}_macOS-ARM64.tar.gz" \
   "trivy_${trivy}_windows-64bit.zip"
-# actionlint yalnızca toolkit'in kendi workflow'larını denetler (selftest); varsayılan kurulumda yok
 add actionlint "$actionlint" "https://github.com/rhysd/actionlint/releases/download/v$actionlint/actionlint_${actionlint}_checksums.txt" \
   "actionlint_${actionlint}_linux_amd64.tar.gz" "actionlint_${actionlint}_linux_arm64.tar.gz" \
   "actionlint_${actionlint}_darwin_amd64.tar.gz" "actionlint_${actionlint}_darwin_arm64.tar.gz" \

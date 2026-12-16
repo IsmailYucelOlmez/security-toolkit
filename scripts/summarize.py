@@ -28,6 +28,7 @@ if _SCRIPTS not in sys.path:
 
 from ignores import is_ignored, load_ignores  # noqa: E402
 from parsers import REGISTRY, REPORT_FILES, load_json, read_report  # noqa: E402
+from parsers.actionlint import parse_actionlint  # noqa: E402
 from parsers.common import RANK, SEVERITIES, finding, rel  # noqa: E402
 from parsers.osv import parse_osv  # noqa: E402
 from parsers.semgrep import semgrep_partial_note  # noqa: E402
@@ -35,8 +36,8 @@ from parsers.zizmor import parse_zizmor  # noqa: E402
 from reporting import INCOMPLETE_STATUSES, finished_tools, to_markdown, to_sarif  # noqa: E402
 
 # Önceki sürümde bu modülde tanımlıydılar; testler ve betikler buradan içe aktarmaya devam edebilir
-__all__ = ["dedupe", "finding", "group_by_package", "is_ignored", "merge_semgrep_into_zizmor", "parse_osv",
-           "parse_zizmor", "rel", "semgrep_partial_note"]
+__all__ = ["dedupe", "finding", "group_by_package", "is_ignored", "merge_actionlint_into_zizmor",
+           "merge_semgrep_into_zizmor", "parse_actionlint", "parse_osv", "parse_zizmor", "rel", "semgrep_partial_note"]
 
 EXIT_THRESHOLD = 1
 EXIT_INCOMPLETE = 3  # 2 scan.sh'in kullanım hatasıdır
@@ -48,20 +49,26 @@ SEMGREP_TO_ZIZMOR = {
     "dependabot-missing-cooldown": ("dependabot-cooldown", False),
     "pull-request-target-code-checkout": ("dangerous-triggers", True),
 }
+# actionlint denetimi → aynı sorunu bulan zizmor denetimi. Kimlik bilgisinde zizmor container'ı, actionlint parola
+# satırını işaretler; bu yüzden aynı dosya yeter.
+ACTIONLINT_TO_ZIZMOR = {
+    "untrusted-input": ("template-injection", False),
+    "credentials": ("hardcoded-container-credentials", True),
+}
 
 
-def merge_semgrep_into_zizmor(findings):
+def _merge_into_zizmor(findings, tool, mapping, rule_key, keep_rule_ids):
     """Aynı GitHub Actions sorununu iki araç ayrı ayrı raporlamasın; zizmor kaydı esas alınır.
 
-    Semgrep kural kimliği also_rule_ids'te kalır: o kurala yazılmış .security-ignore.yml kaydı birleşik kayıtta da
-    eşleşir. Yorumla gizlenmiş zizmor kaydı Semgrep bulgusunu yutmaz.
+    Yorumla gizlenmiş zizmor kaydı diğer aracın bulgusunu yutmaz. Asıl kayıt zizmor'unki olduğu için fingerprint'i
+    değişmez.
     """
     zizmor = [f for f in findings if f["tool"] == "zizmor" and not f.get("inline_ignore")]
     absorbed, merged = set(), {}
     for i, f in enumerate(findings):
-        if f["tool"] != "semgrep":
+        if f["tool"] != tool:
             continue
-        pair = SEMGREP_TO_ZIZMOR.get(f["rule_id"].rsplit(".", 1)[-1])
+        pair = mapping.get(rule_key(f["rule_id"]))
         if not pair:
             continue
         ident, file_level = pair
@@ -73,9 +80,21 @@ def merge_semgrep_into_zizmor(findings):
         key = id(hit)
         cur = merged.get(key, hit)
         merged[key] = {**cur, "severity": min(cur["severity"], f["severity"], key=lambda s: RANK[s]),
-                       "also_found_by": sorted({*cur.get("also_found_by", []), "semgrep"}),
-                       "also_rule_ids": sorted({*cur.get("also_rule_ids", []), f["rule_id"]})}
+                       "also_found_by": sorted({*cur.get("also_found_by", []), tool})}
+        if keep_rule_ids:
+            merged[key]["also_rule_ids"] = sorted({*cur.get("also_rule_ids", []), f["rule_id"]})
     return [merged.get(id(f), f) for i, f in enumerate(findings) if i not in absorbed]
+
+
+def merge_semgrep_into_zizmor(findings):
+    """Semgrep kural kimliği also_rule_ids'te kalır: o kurala yazılmış .security-ignore.yml kaydı birleşik kayıtta da
+    eşleşir."""
+    return _merge_into_zizmor(findings, "semgrep", SEMGREP_TO_ZIZMOR, lambda rid: rid.rsplit(".", 1)[-1], True)
+
+
+def merge_actionlint_into_zizmor(findings):
+    """actionlint yeni araç olduğu için ona yazılmış eski bastırma kaydı yoktur; kural kimliği taşınmaz."""
+    return _merge_into_zizmor(findings, "actionlint", ACTIONLINT_TO_ZIZMOR, lambda rid: rid, False)
 
 
 # ------------------------------------------------------------------ tekrar ayıklama
@@ -259,7 +278,7 @@ def load_findings(out: Path, target: Path):
 def triage(findings, resolved, target: Path, baseline: Path | None):
     """Tekrarları ayıklar, bastırmaları uygular, gruplar ve taban çizgisine göre yeni bulguları işaretler."""
     findings, unresolved = drop_unresolved_osv(findings, resolved)
-    findings = merge_semgrep_into_zizmor(dedupe(findings))
+    findings = merge_actionlint_into_zizmor(merge_semgrep_into_zizmor(dedupe(findings)))
     ignores, ignore_issues = load_ignores(target)
     active, ignored = [], []
     for f in findings:

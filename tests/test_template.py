@@ -221,10 +221,11 @@ class WorkflowLintTest(unittest.TestCase):
         for row in rows:
             self.assertRegex(row[3], r"^[0-9a-f]{64}$")
 
-    def test_default_install_does_not_include_actionlint(self):
-        # Hedef projelerin kurulumu değişmez; actionlint yalnızca geliştirme aracı
+    def test_default_install_includes_actionlint(self):
+        # scan.sh workflow'ları actionlint ile de tarar; kurulmazsa tarama eksik sayılır
         default = re.search(r'(?m)^ONLY="([^"]+)"$', read("scripts", "install-tools.sh")).group(1)
-        self.assertNotIn("actionlint", default.split(","))
+        self.assertIn("actionlint", default.split(","))
+        self.assertIn("actionlint -version", read("docker", "Dockerfile"))
 
 
 def template_default_ref():

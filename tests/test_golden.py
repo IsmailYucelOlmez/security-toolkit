@@ -48,6 +48,37 @@ SEMGREP_ACTIONS = {"results": [
     {"check_id": "yaml.github-actions.security.run-shell-injection.run-shell-injection", "path": ".github/workflows/ci.yml",
      "start": {"line": 15}, "extra": {"severity": "ERROR", "message": "kabuk enjeksiyonu", "metadata": {}}}],
     "errors": []}
+# zizmor fixture'ıyla aynı satır düzeni: 3 tetikleyici, 9 checkout, 13 çok satırlı run içindeki enjeksiyon
+ACTIONS_WORKFLOW = """name: ci
+on:
+  pull_request_target:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    needs: [lint]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: |
+          echo "${{ github.event.pull_request.title }}"
+      - run: echo ${{ steps.missing.outputs.x }}
+"""
+# Bu workflow için gerçek actionlint 1.7.12 çıktısı; enjeksiyonu run: satırında (12) raporlar
+ACTIONLINT_ACTIONS = [
+    {"message": "job \"build\" needs job \"lint\" which does not exist in this workflow",
+     "filepath": ".github/workflows/ci.yml", "line": 5, "column": 3, "kind": "job-needs",
+     "snippet": "  build:\n  ^~~~~~", "end_column": 8},
+    {"message": "\"github.event.pull_request.title\" is potentially untrusted. avoid using it directly in inline "
+                "scripts. instead, pass it through an environment variable. see https://docs.github.com/en/actions/"
+                "reference/security/secure-use#good-practices-for-mitigating-script-injection-attacks for more details",
+     "filepath": ".github/workflows/ci.yml", "line": 12, "column": 24, "kind": "expression",
+     "snippet": "      - run: |", "end_column": 24},
+    {"message": "property \"missing\" is not defined in object type {}", "filepath": ".github/workflows/ci.yml",
+     "line": 14, "column": 23, "kind": "expression",
+     "snippet": "      - run: echo ${{ steps.missing.outputs.x }}\n                      ^~~~~~~~~~~~~~~~~~~~~~~",
+     "end_column": 45},
+]
 ACTIONS_IGNORE = """- id: dependabot-cooldown
   tool: zizmor
   reason: bilinçli
@@ -94,9 +125,11 @@ SCENARIOS = {
                                 ("dotnet", "ok", ""), ("sbom", "ok", ""), ("trivy", "missing", "trivy kurulu değil"),
                                 ("bandit", "partial", "")),
         "_stacks.txt": "python\nsupabase\ndotnet\n"}},
-    "actions": {"fail_on": "high", "target_files": {".security-ignore.yml": ACTIONS_IGNORE}, "files": {
+    "actions": {"fail_on": "high", "target_files": {".security-ignore.yml": ACTIONS_IGNORE,
+                                                    ".github/workflows/ci.yml": ACTIONS_WORKFLOW}, "files": {
         "zizmor.json": inline_ignored_zizmor(), "semgrep.json": json.dumps(SEMGREP_ACTIONS),
-        "_status.tsv": statuses(("semgrep", "ok", ""), ("zizmor", "ok", "")),
+        "actionlint.json": json.dumps(ACTIONLINT_ACTIONS),
+        "_status.tsv": statuses(("semgrep", "ok", ""), ("zizmor", "ok", ""), ("actionlint", "ok", "")),
         "_stacks.txt": "cicd\n"}},
     "baseline": {"copy_fixtures": True, "fail_on": "medium", "baseline": True},
 }
@@ -119,6 +152,7 @@ class GoldenOutputTest(unittest.TestCase):
             (reports / rel).parent.mkdir(parents=True, exist_ok=True)
             (reports / rel).write_text(text, encoding="utf-8", newline="\n")
         for rel, text in spec.get("target_files", {}).items():
+            (target / rel).parent.mkdir(parents=True, exist_ok=True)
             (target / rel).write_text(text, encoding="utf-8", newline="\n")
         args = ["--fail-on", spec["fail_on"]]
         if spec.get("baseline"):

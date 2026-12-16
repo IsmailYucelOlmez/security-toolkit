@@ -23,6 +23,7 @@ projelerini algılar, uygun araçları çalıştırır, sonuçları tek rapora t
 | `dotnet list package --vulnerable` | | | ✅ | | | |
 | Trivy — Dockerfile, Terraform, Kubernetes | | | | | ✅ | |
 | zizmor — workflow, bileşik action ve `dependabot.yml` | | | | | | ✅ |
+| actionlint — workflow söz dizimi ve expression hataları | | | | | | ✅ |
 
 zizmor, `.github/workflows/*.yml`, `action.yml` veya `.github/dependabot.yml` bulunan depolarda çevrimdışı çalışır
 (`--offline`): şablon enjeksiyonu, `pull_request_target` gibi tehlikeli tetikleyiciler, SHA'ya sabitlenmemiş aksiyonlar,
@@ -34,6 +35,20 @@ satırda aranır, `pull_request_target` checkout'u ise aynı dosyadaki tetikleyi
 yazılmış bastırma kayıtları (`id: run-shell-injection`) birleşik kayıtta da geçerlidir.
 Satır içi `# zizmor: ignore[template-injection]` bulguyu bastırır ama gizlemez: bulgu özetin bastırılanlar listesinde
 görünür. Süreli bastırma için `.security-ignore.yml` içinde `tool: zizmor` ve denetim adı (`id: artipacked`).
+
+actionlint yalnızca `.github/workflows/*.yml` dosyalarına bakar ve workflow'un çalışıp çalışmayacağını denetler:
+YAML/söz dizimi, tanımsız `steps.*.outputs` gibi expression hataları, olmayan `needs`, geçersiz cron, bilinmeyen
+runner etiketi veya action input'u. Bu bulgular `low` derecededir; kimlik bilgisini düz yazan `container` `high`,
+`run:` içine gömülen güvenilmeyen girdi `medium` sayılır. Bu ikisini zizmor da bulursa tek kayıt kalır
+(`also_found_by: actionlint`); çok satırlı `run: |` bloğunda eşleşme ifadenin geçtiği satırda aranır. Taranan deponun
+`.github/actionlint.yaml` dosyası okunmaz, yani PR denetimi kapatamaz; self-hosted runner etiketleri bu yüzden `low`
+bulgu olarak görünebilir. actionlint'in shellcheck/pyflakes entegrasyonu taramada kapalıdır: toolkit bu araçları kurmaz
+ve sonuç makinede kurulu olup olmamalarına bağlı olmamalıdır. Bastırmak için `tool: actionlint` ve denetim adı
+(`id: job-needs`, `id: runner-label`). zizmor'a katılan güvenilmeyen girdi ve kimlik bilgisi bulguları zizmor kaydı
+olarak kalır; onları zizmor'un denetim adıyla bastırın (`tool: zizmor`, `id: template-injection`). Satır içi
+`# zizmor: ignore[...]` yorumu actionlint bulgusunu gizlemez, Semgrep'te olduğu gibi o bulgu ayrı kayıt olarak kalır.
+actionlint v2.6.0'da eklendi: Docker imajı ve `security-scan.yml` onu kurar; yerel araç dizinini güncellemek için
+`bash scripts/install-tools.sh` komutunu yeniden çalıştırın, yoksa workflow içeren depolarda tarama eksik (`3`) döner.
 
 Özel Semgrep kuralları (`rules/semgrep/`) genel kural setlerinin kaçırdığı kalıpları yakalar:
 FastAPI'de `*` CORS + kimlik bilgisi, debug modu, imzasız JWT, `text(f"...")` SQL; Flutter'da
@@ -150,7 +165,7 @@ Her proje taramada toolkit'teki kodu çalıştırır; bu yüzden şablon şunlar
   `toolkit-ref` verilmezse workflow'un ait olduğu sürümdeki varsayılan etiket kullanılır; dal adı verilirse uyarı çıkar.
 - **Yalnızca gereken secret'lar:** `secrets: inherit` kullanılmaz, her secret açıkça aktarılır.
 - **Sır tarayıcı:** Betterleaks kararlı v2 yayımlanana kadar (şu an `v2.0.0-rc.6`) Gitleaks'te kalınır; RC sürüm kurulmaz.
-- **Araç bütünlüğü:** Gitleaks, OSV-Scanner ve Trivy `scripts/tool-checksums.txt` içindeki sürümle kurulur, SHA-256
+- **Araç bütünlüğü:** Gitleaks, OSV-Scanner, Trivy ve actionlint `scripts/tool-checksums.txt` içindeki sürümle kurulur, SHA-256
   özeti tutmayan dosya kurulmaz. Yükseltmek için sürüm notlarını okuyup
   `bash scripts/update-tool-checksums.sh <gitleaks> <osv-scanner> <trivy> <dotnet-sdk> <actionlint>` çalıştırın. Aksiyonlar commit SHA'sıyla,
   taban imaj, ZAP ve MobSF digest ile sabittir. Dependabot aksiyonları ve Dockerfile'ı günceller; ZAP digest'ini ve
@@ -392,7 +407,7 @@ PYTHONUTF8=1 semgrep --test --metrics=off --config rules/semgrep tests/semgrep  
 python tests/contract.py     # install-tools.sh gerekir: gerçek araç çıktılarını sınar
 python tests/e2e_authz.py    # pip install --require-hashes --only-binary=:all: -r scripts/requirements-deep.txt gerekir
 shellcheck scripts/*.sh docker/*.sh
-bash scripts/install-tools.sh --only actionlint && ~/.security-tools/bin/actionlint   # selftest de çalıştırır
+~/.security-tools/bin/actionlint   # selftest de çalıştırır; install-tools.sh kurar
 bash scripts/scan.sh --path . --fail-on high   # self-scan; kabul edilen bulgular kökteki .security-ignore.yml'de
 ```
 

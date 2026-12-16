@@ -145,6 +145,87 @@ class ParserDetailsTest(unittest.TestCase):
         # Başka satırdaki enjeksiyon zizmor'da yoksa Semgrep kaydı kalır
         self.assertEqual([(x["tool"], x["line"]) for x in out if x["tool"] == "semgrep"], [("semgrep", 20)])
 
+    UNTRUSTED = ('"github.event.pull_request.title" is potentially untrusted. avoid using it directly in inline '
+                 "scripts.")
+
+    def actionlint_report(self, line, kind="expression", message=UNTRUSTED, path=".github/workflows/ci.yml"):
+        return [{"message": message, "filepath": path, "line": line, "column": 1, "kind": kind}]
+
+    def workflow_target(self, text):
+        target = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, target, ignore_errors=True)
+        (target / ".github" / "workflows").mkdir(parents=True)
+        (target / ".github" / "workflows" / "ci.yml").write_text(text, encoding="utf-8")
+        return target
+
+    def test_actionlint_rule_ids_and_severities(self):
+        report = (self.actionlint_report(4)
+                  + self.actionlint_report(5, message='property "x" is not defined in object type {}')
+                  + self.actionlint_report(6, kind="credentials", message='"password" section ... directly')
+                  + self.actionlint_report(7, kind="job-needs", message="job needs missing job",
+                                           path=".\\.github\\workflows\\ci.yml"))
+        found = list(self.s.parse_actionlint(report, Path(".")))
+        self.assertEqual([(f["rule_id"], f["severity"], f["file"]) for f in found],
+                         [("untrusted-input", "medium", ".github/workflows/ci.yml"),
+                          ("expression", "low", ".github/workflows/ci.yml"),
+                          ("credentials", "high", ".github/workflows/ci.yml"),
+                          ("job-needs", "low", ".github/workflows/ci.yml")])
+
+    def test_actionlint_untrusted_input_points_at_the_expression_line(self):
+        # Çok satırlı run: bloğunda actionlint run: satırını raporlar; zizmor ise ifadenin satırını
+        target = self.workflow_target(
+            "on: pull_request_target\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n"
+            "      - run: |\n          echo hi\n          echo \"${{ github.event.pull_request.title }}\"\n"
+            "      - run: echo \"${{ github.event.pull_request.title }}\"\n")
+        lines = [f["line"] for f in self.s.parse_actionlint(self.actionlint_report(6) + self.actionlint_report(9),
+                                                            target)]
+        self.assertEqual(lines, [8, 9])
+
+    def test_actionlint_normalized_expression_and_odd_line_breaks(self):
+        # actionlint commits[0]'ı commits.* diye yazar; blokta tek ifade varsa o satır seçilir.
+        # Form feed satır sayılmaz: YAML yalnızca \n'e göre numaralar.
+        target = self.workflow_target(
+            "on: push\njobs:\n  b:\n    steps:\n      - run: |\n          echo \"a\x0cb\"\n"
+            "          echo \"${{ github.event.commits[0].message }}\"\n")
+        message = '"github.event.commits.*.message" is potentially untrusted.'
+        found = next(self.s.parse_actionlint(self.actionlint_report(5, message=message), target))
+        self.assertEqual(found["line"], 7)
+
+    def test_actionlint_line_kept_when_expression_or_file_is_not_found(self):
+        target = self.workflow_target("on: push\njobs:\n  b:\n    steps:\n      - run: |\n          echo hi\n"
+                                      "      - run: echo \"${{ github.event.pull_request.title }}\"\n")
+        # İfade başka adımda: bloğun dışına taşılmaz
+        self.assertEqual(next(self.s.parse_actionlint(self.actionlint_report(5), target))["line"], 5)
+        self.assertEqual(next(self.s.parse_actionlint(self.actionlint_report(5, path="yok.yml"), target))["line"], 5)
+        # Hedef dışını gösteren yol okunmaz
+        outside = self.actionlint_report(5, path="../" + target.name + "-disari.yml")
+        self.assertEqual(next(self.s.parse_actionlint(outside, target))["line"], 5)
+
+    def test_actionlint_findings_merge_into_zizmor(self):
+        f = self.s.finding
+        z = [f("zizmor", "template-injection", "high", "z", file="w.yml", line=13),
+             f("zizmor", "hardcoded-container-credentials", "high", "z", file="w.yml", line=27)]
+        al = [f("actionlint", "untrusted-input", "medium", "a", file="w.yml", line=13),
+              f("actionlint", "untrusted-input", "medium", "a", file="w.yml", line=20),
+              f("actionlint", "credentials", "high", "a", file="w.yml", line=29),
+              f("actionlint", "job-needs", "low", "a", file="w.yml", line=5)]
+        out = self.s.merge_actionlint_into_zizmor(self.s.dedupe(z + al))
+        merged = {x["rule_id"]: x for x in out if x["tool"] == "zizmor"}
+        self.assertEqual(merged["template-injection"]["also_found_by"], ["actionlint"])
+        self.assertEqual(merged["template-injection"]["severity"], "high")
+        self.assertEqual(merged["hardcoded-container-credentials"]["also_found_by"], ["actionlint"])
+        self.assertNotIn("also_rule_ids", merged["template-injection"])
+        # zizmor'un bulmadığı satırdaki enjeksiyon ve zizmor'da karşılığı olmayan denetim kalır
+        self.assertEqual([(x["rule_id"], x["line"]) for x in out if x["tool"] == "actionlint"],
+                         [("untrusted-input", 20), ("job-needs", 5)])
+
+    def test_inline_ignored_zizmor_does_not_absorb_actionlint(self):
+        f = self.s.finding
+        z = {**f("zizmor", "template-injection", "high", "z", file="w.yml", line=13), "inline_ignore": "yorum"}
+        al = f("actionlint", "untrusted-input", "medium", "a", file="w.yml", line=13)
+        out = self.s.merge_actionlint_into_zizmor(self.s.dedupe([z, al]))
+        self.assertEqual(sorted(x["tool"] for x in out), ["actionlint", "zizmor"])
+
     def test_fix_version_comes_from_the_installed_branch(self):
         found = list(self.s.parse_osv(self.osv_report(), Path("."), "supabase/functions/deno.lock"))
         grouped = self.s.group_by_package(self.s.dedupe(found))

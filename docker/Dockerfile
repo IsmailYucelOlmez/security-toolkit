@@ -36,7 +36,7 @@ COPY docker/entrypoint.sh /opt/security-toolkit/docker/entrypoint.sh
 
 RUN extra=(); [ "$WITH_DOTNET" = "true" ] && extra+=(--with-dotnet); \
     bash /opt/security-toolkit/scripts/install-tools.sh "${extra[@]}" \
- && gitleaks version && osv-scanner --version && trivy --version && bandit --version && semgrep --version && zizmor --version \
+ && gitleaks version && osv-scanner --version && trivy --version && bandit --version && semgrep --version && zizmor --version && actionlint -version \
  && chmod +x /opt/security-toolkit/scripts/*.sh /opt/security-toolkit/docker/entrypoint.sh
 
 # Trivy kural paketini imaja göm: çevrimdışı ortamlarda da yapılandırma taraması çalışsın (başarısızlık kritik değil)

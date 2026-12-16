@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Güvenlik tarama araçlarını tek bir dizine kurar.
 #
-#   scripts/install-tools.sh [--with-dotnet] [--only gitleaks,osv,trivy,python]
-#   scripts/install-tools.sh --only actionlint   # yalnızca geliştirme: workflow denetimi, varsayılanda kurulmaz
+#   scripts/install-tools.sh [--with-dotnet] [--only gitleaks,osv,trivy,python,actionlint]
 #
 # Kurulum dizini: $SECURITY_TOOLS_DIR (varsayılan: ~/.security-tools)
 # Sürümler ve SHA-256 (.NET için SHA-512) özetleri scripts/tool-checksums.txt dosyasındadır; özeti tutmayan dosya kurulmaz.
@@ -13,13 +12,13 @@ TOOLS_DIR="${SECURITY_TOOLS_DIR:-$HOME/.security-tools}"
 BIN_DIR="$TOOLS_DIR/bin"
 VENV_DIR="$TOOLS_DIR/venv"
 WITH_DOTNET=0
-ONLY="gitleaks,osv,trivy,python"
+ONLY="gitleaks,osv,trivy,python,actionlint"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --with-dotnet) WITH_DOTNET=1 ;;
     --only) ONLY="$2"; shift ;;
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
     *) echo "Bilinmeyen seçenek: $1" >&2; exit 2 ;;
   esac
   shift

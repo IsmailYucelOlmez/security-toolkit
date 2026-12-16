@@ -300,6 +300,26 @@ if enabled zizmor && has_stack cicd; then
   else status zizmor missing "zizmor kurulu değil"; fi
 fi
 
+# ---------------------------------------------------------------- actionlint (workflow doğruluğu)
+# zizmor güvenliğe bakar; actionlint workflow'un çalışıp çalışmayacağına (söz dizimi, expression, needs, cron)
+mapfile -t WORKFLOW_FILES < <(printf '%s\n' "${CICD_FILES[@]}" | grep -E '/\.github/workflows/[^/]+\.ya?ml$')
+# Rapor dizini temizlenmez: atlanan ya da workflow'u kalmayan taramada önceki çalıştırmanın bulguları okunmasın
+rm -f "$OUT/actionlint.json"
+if enabled actionlint && [[ ${#WORKFLOW_FILES[@]} -gt 0 ]]; then
+  if have actionlint; then
+    log "actionlint: GitHub Actions workflow'ları"
+    # Boş yapılandırma: taranan deponun .github/actionlint.yaml dosyası denetimleri kapatamasın.
+    # shellcheck/pyflakes kapalı: toolkit onları kurmaz; açık olsa sonuç makinede kurulu olup olmamalarına bağlı olurdu.
+    # Çıkış kodu 0 = temiz, 1 = bulgu var; diğerleri araç hatası.
+    : > "$OUT/_actionlint-config.yaml"
+    rel_files=("${WORKFLOW_FILES[@]#"$TARGET"/}")
+    (cd "$TARGET" && actionlint -config-file "$OUT/_actionlint-config.yaml" -no-color -shellcheck= -pyflakes= \
+      -format '{{json .}}' -- "${rel_files[@]}") > "$OUT/actionlint.json" 2>"$OUT/actionlint.log"
+    rc=$?
+    [[ $rc -le 1 ]] && status actionlint ok || status actionlint error "$(tail -1 "$OUT/actionlint.log")"
+  else status actionlint missing "actionlint kurulu değil"; fi
+fi
+
 # ---------------------------------------------------------------- trivy image (konteyner imajı)
 if [[ -n "$IMAGE" ]] && enabled trivy; then
   if have trivy; then
