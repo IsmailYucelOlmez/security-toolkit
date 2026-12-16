@@ -309,7 +309,7 @@ if enabled actionlint && [[ ${#WORKFLOW_FILES[@]} -gt 0 ]]; then
   if have actionlint; then
     log "actionlint: GitHub Actions workflow'ları"
     # Boş yapılandırma: taranan deponun .github/actionlint.yaml dosyası denetimleri kapatamasın.
-    # shellcheck/pyflakes kapalı: toolkit onları kurmaz; açık olsa sonuç makinede kurulu olup olmamalarına bağlı olurdu.
+    # actionlint'in shellcheck/pyflakes entegrasyonu kapalı: toolkit onları kurmaz; açık olsa sonuç makinede kurulu olup olmamalarına bağlı olurdu.
     # Çıkış kodu 0 = temiz, 1 = bulgu var; diğerleri araç hatası.
     : > "$OUT/_actionlint-config.yaml"
     rel_files=("${WORKFLOW_FILES[@]#"$TARGET"/}")
