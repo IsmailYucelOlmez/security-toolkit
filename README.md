@@ -244,7 +244,10 @@ Windows'ta: `docker\scan.ps1 -Path C:\Projeler\DurusMerkezi`
 
 `docker-publish.yml` yalnızca `main` ve `v*` etiketlerinden yayın yapar ve şu sırayı izler: birim/sözleşme testleri ve
 self-scan (`selftest.yml`), duman testi, imajın etiketsiz (digest olarak) yüklenmesi, yüklenen digest'in Trivy
-taraması (düzeltmesi yayınlanmış high/critical açık varsa durur), Cosign ile anahtarsız imza (Sigstore, GitHub OIDC),
+taraması (Debian ve Python paketlerinde düzeltmesi yayınlanmış high/critical açık varsa durur; araç ikilileri ve
+.NET SDK'daki açıklar ancak üreticileri yeni sürüm çıkarınca kapanabildiği için iş özetinde raporlanır, yayını
+durdurmaz; sürümünü başka bir paketin sabitlediği Python bağımlılıkları `docker/trivyignore.yaml`'da süreli
+istisnadır), Cosign ile anahtarsız imza (Sigstore, GitHub OIDC),
 SLSA build provenance ve CycloneDX SBOM attestation'ı, bunların doğrulanması. `latest`, sürüm ve `sha-*` etiketleri
 ancak bunların hepsi geçerse bu digest'e taşınır; bir adım kırılırsa etiketler önceki imajda kalır.
 

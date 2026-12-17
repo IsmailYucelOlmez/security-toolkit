@@ -1,0 +1,13 @@
+# docker-publish imaj taraması için istisnalar. Yalnızca toolkit'in sürümünü belirleyemediği paketler girer;
+# her kayıt süreli: tarihi geçince açık yeniden yayını durdurur ve kayıt gözden geçirilir.
+vulnerabilities:
+  - id: CVE-2026-115563
+    purls:
+      - pkg:pypi/mcp@1.29.0
+    statement: semgrep (1.189.0 dahil) mcp==1.29.0 sabitliyor; semgrep yükseltilince kaldırın
+    expired_at: 2027-03-17
+  - id: CVE-2025-47273
+    purls:
+      - pkg:pypi/setuptools@70.3.0
+    statement: Kurulu paket değil; pip'in (26.3.1 dahil) vendor listesindeki pkg_resources kaydı
+    expired_at: 2027-03-17
