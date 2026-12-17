@@ -43,7 +43,10 @@ RUN extra=(); [ "$WITH_DOTNET" = "true" ] && extra+=(--with-dotnet); \
 RUN trivy config --quiet --format json /opt/security-toolkit/rules >/dev/null || echo "trivy kural paketi önceden indirilemedi"; \
     # Her UID önbelleği güncelleyebilsin (kapsayıcı içinde, geçici)
     mkdir -p "$TRIVY_CACHE_DIR" && chmod -R a+rwX "$TRIVY_CACHE_DIR" \
- && useradd --uid 10001 --no-create-home --home-dir /tmp --shell /usr/sbin/nologin scanner
+ && useradd --uid 10001 --no-create-home --home-dir /tmp --shell /usr/sbin/nologin scanner \
+    # Araçlar yukarıda root olarak çalışıp HOME'a (/tmp) yalnızca root'un yazabildiği ayar dosyaları bıraktı
+    # (ör. /tmp/.semgrep/settings.yml); kalırsa root olmayan her kullanıcıda Semgrep açılışta çöker
+ && find /tmp -mindepth 1 -delete
 
 USER 10001
 
