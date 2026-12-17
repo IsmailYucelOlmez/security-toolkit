@@ -107,16 +107,30 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.variant.name }}
 
-      # Düzeltmesi yayınlanmış high/critical açık varsa etiket taşınmaz. Düzeltmesi olmayanlar (base imaj) yayını
-      # kilitlemez; imajı scan.sh --image ile tarayanların raporunda görünür.
+      # Düzeltmesi yayınlanmış high/critical açık, toolkit'in sürümünü belirlediği katmanlarda (Debian ve Python
+      # paketleri) varsa etiket taşınmaz. Araç ikilileri (gitleaks, trivy...) ve .NET SDK'daki açıklar ancak
+      # üreticileri yeni sürüm çıkarınca kapanır: raporlanır ama yayını durdurmaz. Sürümünü başkasının sabitlediği
+      # Python paketleri docker/trivyignore.yaml'da süreli istisnadır. Düzeltmesi olmayanlar yayını kilitlemez.
       - name: İmaj taraması
         run: |
           bash scripts/install-tools.sh --only trivy
-          ~/.security-tools/bin/trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
-            --exit-code 1 --no-progress "$IMAGE@$DIGEST"
+          trivy=~/.security-tools/bin/trivy
+          scan=(image --scanners vuln --severity "HIGH,CRITICAL" --ignore-unfixed --no-progress)
+          "$trivy" "${scan[@]}" --exit-code 0 "$IMAGE@$DIGEST" | tee "$RUNNER_TEMP/image-scan.txt"
+          {
+            echo "### İmaj taraması ($VARIANT): açık içeren hedefler"
+            echo '```'
+            grep -E '│ +[1-9][0-9]* +│$' "$RUNNER_TEMP/image-scan.txt" || echo "yok"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          "$trivy" "${scan[@]}" --exit-code 1 --ignorefile docker/trivyignore.yaml \
+            --skip-files 'opt/security-tools/bin/*' --skip-dirs opt/security-tools/dotnet \
+            "$IMAGE@$DIGEST" \
+            || { echo "::error::Debian/Python paketlerinde düzeltmesi yayınlanmış high/critical açık var (ya da tarama hatası)"; exit 1; }
         env:
           IMAGE: ${{ steps.img.outputs.name }}
           DIGEST: ${{ steps.push.outputs.digest }}
+          VARIANT: ${{ matrix.variant.name }}
 
       # İmza ve attestation etikete değil digest'e bağlanır; etiket sonradan başka imaja taşınsa da doğrulama bozulmaz
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4

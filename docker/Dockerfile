@@ -24,6 +24,8 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # hadolint ignore=DL3008
 RUN apt-get update \
+ # Taban imaj digest'le sabit; sonradan çıkan Debian güvenlik düzeltmeleri yayın taramasını geçmek için alınır
+ && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends git curl ca-certificates \
  && if [ "$WITH_DOTNET" = "true" ]; then apt-get install -y --no-install-recommends libicu72; fi \
  && rm -rf /var/lib/apt/lists/* \

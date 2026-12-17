@@ -184,8 +184,23 @@ class ReleaseGateTest(unittest.TestCase):
 
     def test_image_scan_blocks_on_fixable_high_and_critical(self):
         scan = self.step("İmaj taraması")
-        for flag in ("--severity HIGH,CRITICAL", "--ignore-unfixed", "--exit-code 1", '"$IMAGE@$DIGEST"'):
+        for flag in ('--severity "HIGH,CRITICAL"', "--ignore-unfixed", "--exit-code 1", '"$IMAGE@$DIGEST"'):
             self.assertIn(flag, scan)
+
+    def test_image_gate_skips_only_third_party_binaries(self):
+        # Debian ve Python paketleri yayını durdurur; yalnızca araç ikilileri ve .NET SDK kapı dışıdır
+        scan = self.step("İmaj taraması")
+        gate = scan[scan.index("--exit-code 1"):]
+        self.assertIn("--ignorefile docker/trivyignore.yaml", gate)
+        self.assertEqual(re.findall(r"--skip-(?:files|dirs) (\S+)", gate),
+                         ["'opt/security-tools/bin/*'", "opt/security-tools/dotnet"])
+
+    def test_image_gate_exceptions_expire(self):
+        ignores = read("docker/trivyignore.yaml")
+        ids = re.findall(r"(?m)^  - id: (\S+)", ignores)
+        self.assertTrue(ids)
+        self.assertEqual(len(re.findall(r"(?m)^    expired_at: \d{4}-\d{2}-\d{2}$", ignores)), len(ids))
+        self.assertEqual(len(re.findall(r"(?m)^    statement: \S", ignores)), len(ids))
 
     def test_verification_pins_identity_and_predicates(self):
         verify = self.step("İmza ve attestation'ları doğrula")
