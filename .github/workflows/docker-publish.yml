@@ -89,7 +89,8 @@ jobs:
       - name: Duman testi
         run: |
           mkdir -p /tmp/smoke && echo 'import pickle' > /tmp/smoke/a.py
-          docker run --rm -v /tmp/smoke:/src security-toolkit:smoke --fail-on none
+          # İmaj root olmayan kullanıcıyla çalışır; README'deki gibi runner kullanıcısıyla çalıştırılır
+          docker run --rm -v /tmp/smoke:/src --user "$(id -u):$(id -g)" security-toolkit:smoke --fail-on none
           jq -e '.complete == true' /tmp/smoke/security-reports/findings.json
 
       # Etiketsiz yüklenir: tarama, imza ve doğrulama bu digest üzerinde yapılır, etiketler en son bu digest'e taşınır.
