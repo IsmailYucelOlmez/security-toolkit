@@ -98,8 +98,8 @@ Wildcard CORS da bulgu sayılmaz, çünkü Bearer token kullanan API'lerde tek b
    **public** olması en kolayı. Private olacaksa projelerde `TOOLKIT_TOKEN` secret'ı gerekir.
 2. `.github/workflows/selftest.yml` ilk push'ta testleri, `docker-publish.yml` imajı GHCR'ye yayınlar. Yayın önce
    testleri ve self-scan'i çalıştırır, sonra imajı tarar, imzalar ve attestation ekler (bkz. [İmajı doğrulama](#imajı-doğrulama)).
-3. Kararlı bir sürüm etiketi koyun: `git tag v2.0.3 && git push --tags` (projelerde `@v2.0.3` kullanın).
-   Şablon varsayılan olarak `v2.0.3` kullanır; bu etiket yoksa projelerde tarama başlamaz.
+3. Kararlı bir sürüm etiketi koyun: `git tag v2.6.0 && git push --tags` (projelerde `@v2.6.0` kullanın).
+   Şablon varsayılan olarak `v2.6.0` kullanır; bu etiket yoksa projelerde tarama başlamaz.
    Yeni sürüm hazırlarken `copier.yml`, `examples/security.yml` ve `security-scan.yml` ile `deep-scan.yml` içindeki
    `toolkit-ref` varsayılanı birlikte yeni etikete çekilir; ayrışırlarsa birim testleri kırılır. Etiketi bu commit'ten
    atın: aradaki sürede `@main` ile toolkit-ref vermeden çağrılan deep-scan eski etiketin hash'siz kilidini kuramaz.
@@ -150,7 +150,7 @@ workflow'uyla birlikte kullanmak çalışmaz. v2.0.1'de Dependabot'a 7 günlük 
 `v2` şablonuyla üretilen projelerin PR'ı bu bulgu yüzünden başarısız olur, güncelleyin.
 
 ```bash
-copier recopy -a .security-toolkit-answers.yml --defaults --overwrite -d toolkit_ref=v2.0.3
+copier recopy -a .security-toolkit-answers.yml --defaults --overwrite -d toolkit_ref=v2.6.0
 ```
 
 **Elle:** `examples/security.yml` dosyasını projenin `.github/workflows/` klasörüne kopyalayın,
@@ -160,7 +160,7 @@ copier recopy -a .security-toolkit-answers.yml --defaults --overwrite -d toolkit
 
 Her proje taramada toolkit'teki kodu çalıştırır; bu yüzden şablon şunları uygular:
 
-- **Sürüm sabitleme:** `toolkit_ref` dal adı kabul etmez. `v2.0.3` gibi bir etiket veya daha sıkı
+- **Sürüm sabitleme:** `toolkit_ref` dal adı kabul etmez. `v2.6.0` gibi bir etiket veya daha sıkı
   sabitleme için tam commit SHA'sı girin. Elle kurulumda `uses: ...@` ve `toolkit-ref` aynı olmalı;
   `toolkit-ref` verilmezse workflow'un ait olduğu sürümdeki varsayılan etiket kullanılır; dal adı verilirse uyarı çıkar.
 - **Yalnızca gereken secret'lar:** `secrets: inherit` kullanılmaz, her secret açıkça aktarılır.
