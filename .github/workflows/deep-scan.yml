@@ -78,7 +78,7 @@ on:
       toolkit-ref:
         description: "Toolkit sürüm etiketi veya tam commit SHA'sı; `uses: ...@` ile aynı olmalı. Dal adı uyarı verir"
         type: string
-        default: v2.6.0   # Sürüm hazırlanırken copier.yml ile birlikte güncellenir
+        default: v2.6.1   # Sürüm hazırlanırken copier.yml ile birlikte güncellenir
     secrets:
       TEST_USER_EMAIL:
         required: false
@@ -120,7 +120,7 @@ jobs:
           TOOLKIT_REF: ${{ inputs.toolkit-ref }}
         run: |
           if [[ ! "$TOOLKIT_REF" =~ ^(v[0-9]+(\.[0-9]+)*|[0-9a-f]{40})$ ]]; then
-            echo "::warning::toolkit-ref '${TOOLKIT_REF//[^A-Za-z0-9._\/-]/?}' bir sürüm etiketi veya tam commit SHA'sı değil; betikler değişebilen bir daldan alınıyor. Sürüm etiketi (ör. v2.6.0) kullanın."
+            echo "::warning::toolkit-ref '${TOOLKIT_REF//[^A-Za-z0-9._\/-]/?}' bir sürüm etiketi veya tam commit SHA'sı değil; betikler değişebilen bir daldan alınıyor. Sürüm etiketi (ör. v2.6.1) kullanın."
           fi
       - name: Yetki onayı
         if: ${{ !inputs.authorized }}
