@@ -68,12 +68,17 @@ on:
         description: "Flutter projesinin dizini (boşsa MobSF çalışmaz)"
         type: string
         default: ""
+      flutter-version:
+        description: "APK derlemesi için Flutter sürümü (ör. 3.50.3); kayan 'stable' kanalı kullanılmaz"
+        type: string
+        default: "3.50.3"
       toolkit-repository:
         type: string
         default: ""
       toolkit-ref:
+        description: "Toolkit sürüm etiketi veya tam commit SHA'sı; `uses: ...@` ile aynı olmalı. Dal adı uyarı verir"
         type: string
-        default: main
+        default: v2.6.0   # Sürüm hazırlanırken copier.yml ile birlikte güncellenir
     secrets:
       TEST_USER_EMAIL:
         required: false
@@ -110,6 +115,13 @@ jobs:
             echo "::error::Derin tarama yalnızca private repoda çalışır (görünürlük: $value). Bulgular herkese açık log ve artifact'lere yazılırdı."
             exit 1
           fi
+      - name: Toolkit sürümü
+        env:
+          TOOLKIT_REF: ${{ inputs.toolkit-ref }}
+        run: |
+          if [[ ! "$TOOLKIT_REF" =~ ^(v[0-9]+(\.[0-9]+)*|[0-9a-f]{40})$ ]]; then
+            echo "::warning::toolkit-ref '${TOOLKIT_REF//[^A-Za-z0-9._\/-]/?}' bir sürüm etiketi veya tam commit SHA'sı değil; betikler değişebilen bir daldan alınıyor. Sürüm etiketi (ör. v2.6.0) kullanın."
+          fi
       - name: Yetki onayı
         if: ${{ !inputs.authorized }}
         run: |
@@ -143,7 +155,7 @@ jobs:
           path: .security-toolkit
           token: ${{ secrets.TOOLKIT_TOKEN || github.token }}
           persist-credentials: false
-      - run: pip install -q -r .security-toolkit/scripts/requirements-deep.txt
+      - run: 'pip install -q --require-hashes --only-binary=:all: -r .security-toolkit/scripts/requirements-deep.txt'
       # Bilerek açıklı yerel API'de IDOR bulunamıyorsa staging sonucuna güvenilemez
       - name: Kanarya
         run: python3 .security-toolkit/tests/e2e_authz.py
@@ -285,9 +297,6 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
-      # Sürüm sandbox imajını da sabitler
-      - name: Strix kur
-        run: pip install -q "strix-agent==1.7.0"
       # Toolkit taranmasın diye proje ayrı dizine alınır
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -300,6 +309,10 @@ jobs:
           path: .security-toolkit
           token: ${{ secrets.TOOLKIT_TOKEN || github.token }}
           persist-credentials: false
+      # Bu iş LLM anahtarı ve test kullanıcısı bilgilerini taşır: geçişli bağımlılıklar da hash'le sabit.
+      # Sürüm (requirements-strix.in) sandbox imajını da sabitler.
+      - name: Strix kur
+        run: 'pip install -q --require-hashes --only-binary=:all: -r .security-toolkit/scripts/requirements-strix.txt'
       - name: Test kullanıcısıyla giriş
         id: login
         if: inputs.login-url != ''
@@ -386,6 +399,7 @@ jobs:
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
+          flutter-version: ${{ inputs.flutter-version }}
           cache: true
       - name: APK derle
         working-directory: ${{ inputs.flutter-dir }}
@@ -396,7 +410,8 @@ jobs:
           for _ in $(seq 1 60); do curl -sf http://localhost:8000/ >/dev/null && break; sleep 5; done
           apk=build/app/outputs/flutter-apk/app-release.apk
           H=(-H "Authorization: $MOBSF_API_KEY")
-          hash=$(curl -sSf "${H[@]}" -F "file=@$apk" http://localhost:8000/api/v1/upload | python3 -c 'import sys,json;print(json.load(sys.stdin)["hash"])')
+          curl -sSf "${H[@]}" -F "file=@$apk" http://localhost:8000/api/v1/upload -o "$RUNNER_TEMP/mobsf-upload.json"
+          hash=$(python3 -c 'import sys,json;print(json.load(open(sys.argv[1]))["hash"])' "$RUNNER_TEMP/mobsf-upload.json")
           curl -sSf "${H[@]}" -X POST --data "hash=$hash" http://localhost:8000/api/v1/scan >/dev/null
           mkdir -p "$GITHUB_WORKSPACE/deep-reports"
           curl -sSf "${H[@]}" -X POST --data "hash=$hash" http://localhost:8000/api/v1/report_json -o "$GITHUB_WORKSPACE/deep-reports/mobsf.json"

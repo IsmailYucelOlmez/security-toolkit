@@ -58,7 +58,14 @@ class SummarizeTest(unittest.TestCase):
 
     def test_all_tools_parsed(self):
         self.assertEqual({f["tool"] for f in self.data["findings"]},
-                         {"gitleaks", "osv", "pip-audit", "bandit", "semgrep", "trivy", "dotnet"})
+                         {"gitleaks", "osv", "pip-audit", "bandit", "semgrep", "trivy", "dotnet", "zizmor"})
+
+    def test_zizmor_findings(self):
+        injection = self.by(tool="zizmor", rule_id="template-injection")
+        self.assertEqual([(f["file"], f["line"], f["severity"]) for f in injection],
+                         [(".github/workflows/ci.yml", 13, "high")])
+        # Düşük güvenli bulgu bir derece düşer
+        self.assertEqual(self.by(tool="zizmor", rule_id="artipacked")[0]["severity"], "low")
 
     def test_sarif_shape(self):
         sarif = json.loads((self.reports / "findings.sarif").read_text())
@@ -81,6 +88,143 @@ class ParserDetailsTest(unittest.TestCase):
             {"introduced": "4.0.0"}, {"fixed": "4.0.6"}]}]}]}
         return {"results": [{"source": {"path": "C:/gecici/package-lock.json"}, "packages": [
             {"package": {"name": "form-data", "version": "4.0.5"}, "vulnerabilities": [vuln]}]}]}
+
+    def zizmor_report(self, path):
+        loc = lambda kind, row: {"symbolic": {"key": {"Local": {"verbatim_path": path}}, "annotation": "a", "kind": kind},
+                                 "concrete": {"location": {"start_point": {"row": row}}}}
+        return [{"ident": "template-injection", "desc": "d", "url": "u", "ignored": False,
+                 "determinations": {"severity": "High", "confidence": "High"},
+                 "locations": [loc("Hidden", 3), loc("Primary", 12)]},
+                {"ident": "dangerous-triggers", "desc": "d", "url": "u", "ignored": True,
+                 "determinations": {"severity": "High", "confidence": "Medium"}, "locations": [loc("Primary", 1)]}]
+
+    def test_zizmor_uses_primary_location_and_marks_inline_ignores(self):
+        found = list(self.s.parse_zizmor(self.zizmor_report("./.github/workflows/ci.yml"), Path(".")))
+        self.assertEqual([(f["rule_id"], f["file"], f["line"], bool(f.get("inline_ignore"))) for f in found],
+                         [("template-injection", ".github/workflows/ci.yml", 13, False),
+                          ("dangerous-triggers", ".github/workflows/ci.yml", 2, True)])
+        # Yorumla gizlenen bulgu düşmez, bastırılanlar listesine gider
+        self.assertTrue(self.s.is_ignored(found[1], []))
+
+    def test_zizmor_windows_path_and_missing_primary(self):
+        report = self.zizmor_report(".\\.github\\workflows\\ci.yml")
+        report[0]["locations"] = report[0]["locations"][:1]  # Primary yok: ilk konum kullanılır
+        found = next(self.s.parse_zizmor(report, Path(".")))
+        self.assertEqual((found["file"], found["line"]), (".github/workflows/ci.yml", 4))
+
+    def test_inline_ignored_zizmor_does_not_absorb_semgrep(self):
+        f = self.s.finding
+        z = {**f("zizmor", "template-injection", "high", "z", file="w.yml", line=13), "inline_ignore": "yorum"}
+        sg = f("semgrep", "x.run-shell-injection", "high", "s", file="w.yml", line=13)
+        out = self.s.merge_semgrep_into_zizmor(self.s.dedupe([z, sg]))
+        self.assertEqual(sorted(x["tool"] for x in out), ["semgrep", "zizmor"])
+
+    def test_semgrep_suppression_still_applies_after_merge(self):
+        f = self.s.finding
+        z = f("zizmor", "template-injection", "high", "z", file="w.yml", line=13)
+        sg = f("semgrep", "yaml.github-actions.security.run-shell-injection.run-shell-injection", "high", "s",
+               file="w.yml", line=13)
+        merged = self.s.merge_semgrep_into_zizmor(self.s.dedupe([z, sg]))[0]
+        ignore = {"id": "run-shell-injection", "tool": "semgrep", "path": "w.yml", "reason": "r"}
+        self.assertEqual(self.s.is_ignored(merged, [ignore]), "r")
+        self.assertIsNone(self.s.is_ignored(merged, [{**ignore, "tool": "bandit"}]))
+
+    def test_semgrep_github_actions_findings_merge_into_zizmor(self):
+        f = self.s.finding
+        z = [f("zizmor", "template-injection", "medium", "z", file="w.yml", line=13),
+             f("zizmor", "dangerous-triggers", "high", "z", file="w.yml", line=3)]
+        sg = [f("semgrep", "yaml.github-actions.security.run-shell-injection.run-shell-injection", "high", "s",
+                file="w.yml", line=13),
+              f("semgrep", "x.run-shell-injection", "high", "s", file="w.yml", line=20),
+              f("semgrep", "x.pull-request-target-code-checkout", "medium", "s", file="w.yml", line=9)]
+        out = self.s.merge_semgrep_into_zizmor(self.s.dedupe(z + sg))
+        merged = {x["rule_id"]: x for x in out if x["tool"] == "zizmor"}
+        self.assertEqual((merged["template-injection"]["severity"], merged["template-injection"]["also_found_by"]),
+                         ("high", ["semgrep"]))
+        self.assertEqual(merged["dangerous-triggers"]["also_found_by"], ["semgrep"])
+        # Başka satırdaki enjeksiyon zizmor'da yoksa Semgrep kaydı kalır
+        self.assertEqual([(x["tool"], x["line"]) for x in out if x["tool"] == "semgrep"], [("semgrep", 20)])
+
+    UNTRUSTED = ('"github.event.pull_request.title" is potentially untrusted. avoid using it directly in inline '
+                 "scripts.")
+
+    def actionlint_report(self, line, kind="expression", message=UNTRUSTED, path=".github/workflows/ci.yml"):
+        return [{"message": message, "filepath": path, "line": line, "column": 1, "kind": kind}]
+
+    def workflow_target(self, text):
+        target = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, target, ignore_errors=True)
+        (target / ".github" / "workflows").mkdir(parents=True)
+        (target / ".github" / "workflows" / "ci.yml").write_text(text, encoding="utf-8")
+        return target
+
+    def test_actionlint_rule_ids_and_severities(self):
+        report = (self.actionlint_report(4)
+                  + self.actionlint_report(5, message='property "x" is not defined in object type {}')
+                  + self.actionlint_report(6, kind="credentials", message='"password" section ... directly')
+                  + self.actionlint_report(7, kind="job-needs", message="job needs missing job",
+                                           path=".\\.github\\workflows\\ci.yml"))
+        found = list(self.s.parse_actionlint(report, Path(".")))
+        self.assertEqual([(f["rule_id"], f["severity"], f["file"]) for f in found],
+                         [("untrusted-input", "medium", ".github/workflows/ci.yml"),
+                          ("expression", "low", ".github/workflows/ci.yml"),
+                          ("credentials", "high", ".github/workflows/ci.yml"),
+                          ("job-needs", "low", ".github/workflows/ci.yml")])
+
+    def test_actionlint_untrusted_input_points_at_the_expression_line(self):
+        # Çok satırlı run: bloğunda actionlint run: satırını raporlar; zizmor ise ifadenin satırını
+        target = self.workflow_target(
+            "on: pull_request_target\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n"
+            "      - run: |\n          echo hi\n          echo \"${{ github.event.pull_request.title }}\"\n"
+            "      - run: echo \"${{ github.event.pull_request.title }}\"\n")
+        lines = [f["line"] for f in self.s.parse_actionlint(self.actionlint_report(6) + self.actionlint_report(9),
+                                                            target)]
+        self.assertEqual(lines, [8, 9])
+
+    def test_actionlint_normalized_expression_and_odd_line_breaks(self):
+        # actionlint commits[0]'ı commits.* diye yazar; blokta tek ifade varsa o satır seçilir.
+        # Form feed satır sayılmaz: YAML yalnızca \n'e göre numaralar.
+        target = self.workflow_target(
+            "on: push\njobs:\n  b:\n    steps:\n      - run: |\n          echo \"a\x0cb\"\n"
+            "          echo \"${{ github.event.commits[0].message }}\"\n")
+        message = '"github.event.commits.*.message" is potentially untrusted.'
+        found = next(self.s.parse_actionlint(self.actionlint_report(5, message=message), target))
+        self.assertEqual(found["line"], 7)
+
+    def test_actionlint_line_kept_when_expression_or_file_is_not_found(self):
+        target = self.workflow_target("on: push\njobs:\n  b:\n    steps:\n      - run: |\n          echo hi\n"
+                                      "      - run: echo \"${{ github.event.pull_request.title }}\"\n")
+        # İfade başka adımda: bloğun dışına taşılmaz
+        self.assertEqual(next(self.s.parse_actionlint(self.actionlint_report(5), target))["line"], 5)
+        self.assertEqual(next(self.s.parse_actionlint(self.actionlint_report(5, path="yok.yml"), target))["line"], 5)
+        # Hedef dışını gösteren yol okunmaz
+        outside = self.actionlint_report(5, path="../" + target.name + "-disari.yml")
+        self.assertEqual(next(self.s.parse_actionlint(outside, target))["line"], 5)
+
+    def test_actionlint_findings_merge_into_zizmor(self):
+        f = self.s.finding
+        z = [f("zizmor", "template-injection", "high", "z", file="w.yml", line=13),
+             f("zizmor", "hardcoded-container-credentials", "high", "z", file="w.yml", line=27)]
+        al = [f("actionlint", "untrusted-input", "medium", "a", file="w.yml", line=13),
+              f("actionlint", "untrusted-input", "medium", "a", file="w.yml", line=20),
+              f("actionlint", "credentials", "high", "a", file="w.yml", line=29),
+              f("actionlint", "job-needs", "low", "a", file="w.yml", line=5)]
+        out = self.s.merge_actionlint_into_zizmor(self.s.dedupe(z + al))
+        merged = {x["rule_id"]: x for x in out if x["tool"] == "zizmor"}
+        self.assertEqual(merged["template-injection"]["also_found_by"], ["actionlint"])
+        self.assertEqual(merged["template-injection"]["severity"], "high")
+        self.assertEqual(merged["hardcoded-container-credentials"]["also_found_by"], ["actionlint"])
+        self.assertNotIn("also_rule_ids", merged["template-injection"])
+        # zizmor'un bulmadığı satırdaki enjeksiyon ve zizmor'da karşılığı olmayan denetim kalır
+        self.assertEqual([(x["rule_id"], x["line"]) for x in out if x["tool"] == "actionlint"],
+                         [("untrusted-input", 20), ("job-needs", 5)])
+
+    def test_inline_ignored_zizmor_does_not_absorb_actionlint(self):
+        f = self.s.finding
+        z = {**f("zizmor", "template-injection", "high", "z", file="w.yml", line=13), "inline_ignore": "yorum"}
+        al = f("actionlint", "untrusted-input", "medium", "a", file="w.yml", line=13)
+        out = self.s.merge_actionlint_into_zizmor(self.s.dedupe([z, al]))
+        self.assertEqual(sorted(x["tool"] for x in out), ["actionlint", "zizmor"])
 
     def test_fix_version_comes_from_the_installed_branch(self):
         found = list(self.s.parse_osv(self.osv_report(), Path("."), "supabase/functions/deno.lock"))

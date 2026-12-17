@@ -1,0 +1,187 @@
+{
+  "generated_at": "2000-01-01T00:00:00+00:00",
+  "target": "<target>",
+  "stacks": [
+    "python"
+  ],
+  "fail_on": "high",
+  "failed": true,
+  "complete": true,
+  "baseline": false,
+  "counts": {
+    "critical": 1,
+    "high": 3,
+    "medium": 1,
+    "low": 2,
+    "info": 0
+  },
+  "tools": [
+    {
+      "tool": "zap",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "tool": "mobsf",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "tool": "trivy-image",
+      "status": "ok",
+      "note": ""
+    }
+  ],
+  "findings": [
+    {
+      "tool": "trivy-image",
+      "rule_id": "vulnerable-dependency/openssl",
+      "severity": "critical",
+      "title": "openssl 1.0: t",
+      "file": "img (alpine)",
+      "line": null,
+      "package": "openssl",
+      "version": "1.0",
+      "fixed_version": "1.1",
+      "ids": [
+        "CVE-1"
+      ],
+      "url": "",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        "img (alpine)"
+      ],
+      "vulnerabilities": [
+        "CVE-1"
+      ],
+      "fingerprint": "30dd7e18da71d65141c66cc551edb5c1",
+      "new": true
+    },
+    {
+      "tool": "zap",
+      "rule_id": "zap-40012",
+      "severity": "high",
+      "title": "XSS",
+      "file": "https://s.test/a",
+      "line": null,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [
+        "CWE-79"
+      ],
+      "url": "",
+      "detail": "2 örnek",
+      "also_found_by": [],
+      "locations": [
+        "https://s.test/a"
+      ],
+      "fingerprint": "a5e194f0873a7063d1ae77fa0b5a122e",
+      "new": true
+    },
+    {
+      "tool": "zap",
+      "rule_id": "zap-10038",
+      "severity": "low",
+      "title": "CSP yok",
+      "file": "https://s.test",
+      "line": null,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "",
+      "detail": "1 örnek",
+      "also_found_by": [],
+      "locations": [
+        "https://s.test"
+      ],
+      "fingerprint": "bc67f3bf0590a28025975c95a5dc9a1d",
+      "new": true
+    },
+    {
+      "tool": "mobsf",
+      "rule_id": "mobsf-manifest",
+      "severity": "high",
+      "title": "Yedeklenebilir",
+      "file": "manifest",
+      "line": null,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        "manifest"
+      ],
+      "fingerprint": "712c9260574ff76eeb2a7cae3c649093",
+      "new": true
+    },
+    {
+      "tool": "mobsf",
+      "rule_id": "mobsf-network",
+      "severity": "medium",
+      "title": "Açık ağ trafiği",
+      "file": "network",
+      "line": null,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        "network"
+      ],
+      "fingerprint": "18e008af513212844b7f485e3b8c4302",
+      "new": true
+    },
+    {
+      "tool": "schemathesis",
+      "rule_id": "ST402",
+      "severity": "high",
+      "title": "GET /a: başka kullanıcının nesnesi okunabiliyor (IDOR)",
+      "file": "GET /a",
+      "line": null,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        "GET /a"
+      ],
+      "fingerprint": "bfc9f6b3b2e38f7a236cf4f7d6c7d372",
+      "new": true
+    },
+    {
+      "tool": "schemathesis",
+      "rule_id": "ST101",
+      "severity": "low",
+      "title": "GET /a: ST101",
+      "file": "GET /a",
+      "line": null,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        "GET /a"
+      ],
+      "fingerprint": "30d7934ac9383b4a64da58217127e462",
+      "new": true
+    }
+  ],
+  "ignored": [],
+  "unresolved_osv": [],
+  "suppression_issues": []
+}

@@ -1,0 +1,267 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "mobsf",
+          "rules": [
+            {
+              "id": "mobsf-manifest",
+              "shortDescription": {
+                "text": "Yedeklenebilir"
+              },
+              "properties": {
+                "security-severity": "8.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "mobsf-network",
+              "shortDescription": {
+                "text": "A\u00e7\u0131k a\u011f trafi\u011fi"
+              },
+              "properties": {
+                "security-severity": "5.5",
+                "tags": [
+                  "security"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "mobsf-manifest",
+          "level": "error",
+          "message": {
+            "text": "Yedeklenebilir"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "manifest"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "712c9260574ff76eeb2a7cae3c649093"
+          }
+        },
+        {
+          "ruleId": "mobsf-network",
+          "level": "warning",
+          "message": {
+            "text": "A\u00e7\u0131k a\u011f trafi\u011fi"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "network"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "18e008af513212844b7f485e3b8c4302"
+          }
+        }
+      ]
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "schemathesis",
+          "rules": [
+            {
+              "id": "ST402",
+              "shortDescription": {
+                "text": "GET /a: ba\u015fka kullan\u0131c\u0131n\u0131n nesnesi okunabiliyor (IDOR)"
+              },
+              "properties": {
+                "security-severity": "8.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "ST101",
+              "shortDescription": {
+                "text": "GET /a: ST101"
+              },
+              "properties": {
+                "security-severity": "2.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "ST402",
+          "level": "error",
+          "message": {
+            "text": "GET /a: ba\u015fka kullan\u0131c\u0131n\u0131n nesnesi okunabiliyor (IDOR)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "GET /a"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "bfc9f6b3b2e38f7a236cf4f7d6c7d372"
+          }
+        },
+        {
+          "ruleId": "ST101",
+          "level": "note",
+          "message": {
+            "text": "GET /a: ST101"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "GET /a"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "30d7934ac9383b4a64da58217127e462"
+          }
+        }
+      ]
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "trivy-image",
+          "rules": [
+            {
+              "id": "vulnerable-dependency/openssl",
+              "shortDescription": {
+                "text": "openssl 1.0: t"
+              },
+              "properties": {
+                "security-severity": "9.5",
+                "tags": [
+                  "security"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "vulnerable-dependency/openssl",
+          "level": "error",
+          "message": {
+            "text": "openssl 1.0: t \u2192 d\u00fczeltilmi\u015f s\u00fcr\u00fcm: 1.1"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "img (alpine)"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "30dd7e18da71d65141c66cc551edb5c1"
+          }
+        }
+      ]
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "zap",
+          "rules": [
+            {
+              "id": "zap-40012",
+              "shortDescription": {
+                "text": "XSS"
+              },
+              "properties": {
+                "security-severity": "8.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "zap-10038",
+              "shortDescription": {
+                "text": "CSP yok"
+              },
+              "properties": {
+                "security-severity": "2.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "zap-40012",
+          "level": "error",
+          "message": {
+            "text": "XSS"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "https://s.test/a"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "a5e194f0873a7063d1ae77fa0b5a122e"
+          }
+        },
+        {
+          "ruleId": "zap-10038",
+          "level": "note",
+          "message": {
+            "text": "CSP yok"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "https://s.test"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "bc67f3bf0590a28025975c95a5dc9a1d"
+          }
+        }
+      ]
+    }
+  ]
+}

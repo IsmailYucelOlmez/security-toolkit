@@ -1,0 +1,12 @@
+# Güvenlik kararını değiştiren dosyalar sahip incelemesi olmadan birleşmemeli.
+# Etkili olması için main dal koruması: "Require review from Code Owners".
+# Bastırma kaydı eklemek, kuralı veya kurulum özetini değiştirmek self-scan'i yeşile çevirebilir.
+
+/.security-ignore.yml         @IsmailYucelOlmez
+/.github/                     @IsmailYucelOlmez
+/scripts/                     @IsmailYucelOlmez
+/rules/                       @IsmailYucelOlmez
+/docker/                      @IsmailYucelOlmez
+/template/                    @IsmailYucelOlmez
+/pre-commit/                  @IsmailYucelOlmez
+/copier.yml                   @IsmailYucelOlmez

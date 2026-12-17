@@ -6,326 +6,95 @@
   findings.sarif  GitHub Code Scanning'e yüklenebilir SARIF 2.1.0
   summary.md      insan okuyabilir özet (PR yorumu ve iş özeti)
 
+Araç ayrıştırıcıları parsers/, bastırma ignores.py, SARIF ve Markdown reporting.py içindedir.
 Yalnızca standart kütüphane kullanır.
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
-import fnmatch
 import glob
 import hashlib
 import json
 import os
 import re
 import sys
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
-SEVERITIES = ["critical", "high", "medium", "low", "info"]
-RANK = {s: i for i, s in enumerate(SEVERITIES)}
-EMOJI = {"critical": "🔴", "high": "🟠", "medium": "🟡", "low": "🔵", "info": "⚪"}
-TOOL_NAMES = {
-    "gitleaks": "Gitleaks (sırlar)",
-    "osv": "OSV-Scanner (bağımlılıklar)",
-    "osv-deno": "OSV-Scanner (deno.lock)",
-    "pip-audit": "pip-audit (Python bağımlılıkları)",
-    "bandit": "Bandit (Python SAST)",
-    "semgrep": "Semgrep (SAST)",
-    "supabase": "Supabase (RLS, Edge Functions)",
-    "trivy": "Trivy (altyapı yapılandırması)",
-    "dotnet": "dotnet (NuGet bağımlılıkları)",
-    "dependencies": "Bağımlılık kapsamı",
-    "sbom": "SBOM (CycloneDX)",
-    "trivy-image": "Trivy (konteyner imajı)",
-    "tarama": "Tarama",
-}
-EXPIRY_WARNING_DAYS = 30
+# Dosya yoluyla yüklendiğinde de (importlib, başka dizinden python3 .../summarize.py) yan modüller bulunsun
+_SCRIPTS = str(Path(__file__).resolve().parent)
+if _SCRIPTS not in sys.path:
+    sys.path.insert(0, _SCRIPTS)
+
+from ignores import is_ignored, load_ignores  # noqa: E402
+from parsers import REGISTRY, REPORT_FILES, load_json, read_report  # noqa: E402
+from parsers.actionlint import parse_actionlint  # noqa: E402
+from parsers.common import RANK, SEVERITIES, finding, rel  # noqa: E402
+from parsers.osv import parse_osv  # noqa: E402
+from parsers.semgrep import semgrep_partial_note  # noqa: E402
+from parsers.zizmor import parse_zizmor  # noqa: E402
+from reporting import INCOMPLETE_STATUSES, finished_tools, to_markdown, to_sarif  # noqa: E402
+
+# Önceki sürümde bu modülde tanımlıydılar; testler ve betikler buradan içe aktarmaya devam edebilir
+__all__ = ["dedupe", "finding", "group_by_package", "is_ignored", "merge_actionlint_into_zizmor",
+           "merge_semgrep_into_zizmor", "parse_actionlint", "parse_osv", "parse_zizmor", "rel", "semgrep_partial_note"]
+
 EXIT_THRESHOLD = 1
 EXIT_INCOMPLETE = 3  # 2 scan.sh'in kullanım hatasıdır
-INCOMPLETE_STATUSES = {"missing", "error", "partial"}
-# SARIF'te hangi aracın adı altında raporlandıkları; deno.lock ve kilit dosyası kapsamı OSV'nin parçasıdır
-SARIF_TOOL = {"osv-deno": "osv", "dependencies": "osv"}
-# Uyarı üretmeyen adımlar; SARIF'te run'ları olmaz
-NO_ALERTS = {"sbom"}
-# Araç "ok" dese bile bu anahtar yoksa çıktı biçimi değişmiş olabilir; sıfır bulgu sayılmamalı
-REPORT_KEYS = {"osv": "results", "osv-deno": "results", "bandit": "results", "semgrep": "results",
-               "pip-audit": "dependencies", "dotnet": "projects", "sbom": "bomFormat", "zap": "site",
-               "supabase": "results"}
-REPORT_FILES = {"gitleaks": "gitleaks.json", "osv": "osv.json", "osv-deno": "osv-deno-*.json",
-                "bandit": "bandit.json", "semgrep": "semgrep.json",
-                "trivy": "trivy.json", "pip-audit": "pip-audit-*.json", "dotnet": "dotnet-*.json",
-                "sbom": "sbom.cdx.json", "trivy-image": "trivy-image.json", "zap": "zap.json",
-                "mobsf": "mobsf-scorecard.json", "supabase": "supabase.json"}
-ZAP_RISK = {"3": "high", "2": "medium", "1": "low", "0": "info"}
-
-
-def load_json(path: Path):
-    try:
-        text = path.read_text(encoding="utf-8").strip()
-        return json.loads(text) if text else None
-    except (OSError, json.JSONDecodeError) as exc:
-        print(f"[summarize] {path.name} okunamadı: {exc}", file=sys.stderr)
-        return None
-
-
-def report_problem(data, tool) -> str | None:
-    if data is None:
-        return "rapor boş veya okunamadı"
-    expected = list if tool == "gitleaks" else dict
-    if not isinstance(data, expected) or (tool in REPORT_KEYS and REPORT_KEYS[tool] not in data):
-        return "rapor biçimi tanınmadı"
-    return None
-
-
-def read_report(path: Path, tool, parse, target, problems, *extra):
-    """Raporu ayrıştırır; sorun varsa bulgu dönmez, araç için problems'e not düşer."""
-    data = load_json(path)
-    problem = report_problem(data, tool)
-    if not problem:
-        try:
-            return data, list(parse(data, target, *extra))
-        except (AttributeError, KeyError, TypeError, ValueError) as exc:
-            problem = f"rapor ayrıştırılamadı: {type(exc).__name__}"
-    problems[tool] = f"{path.name}: {problem}"
-    return None, []
-
-
-def rel(path: str | None, target: Path) -> str:
-    if not path:
-        return ""
-    p = Path(path)
-    try:
-        return (p.resolve().relative_to(target) if p.is_absolute() else p).as_posix()
-    except ValueError:
-        return p.as_posix()
-
-
-def cvss_to_sev(score) -> str | None:
-    try:
-        s = float(score)
-    except (TypeError, ValueError):
-        return None
-    if s >= 9.0:
-        return "critical"
-    if s >= 7.0:
-        return "high"
-    if s >= 4.0:
-        return "medium"
-    if s > 0:
-        return "low"
-    return None
-
-
-def word_to_sev(word) -> str | None:
-    w = str(word or "").strip().lower()
-    return {
-        "critical": "critical", "high": "high", "error": "high",
-        "medium": "medium", "moderate": "medium", "warning": "medium",
-        "low": "low", "info": "info", "informational": "info", "note": "info",
-    }.get(w)
-
-
-def finding(tool, rule_id, severity, title, *, file="", line=None, package="",
-            version="", fixed="", ids=None, url="", detail=""):
-    return {
-        "tool": tool, "rule_id": rule_id, "severity": severity or "medium",
-        "title": title.strip() if title else rule_id, "file": file, "line": line,
-        "package": package, "version": version, "fixed_version": fixed,
-        "ids": sorted({i for i in (ids or []) if i}), "url": url, "detail": detail,
-    }
-
-
-# ------------------------------------------------------------------ ayrıştırıcılar
-SUPABASE_KEYS = {
-    "anon": ("low", "Supabase anon anahtarı: istemciye verilmek için üretilir, korumayı RLS politikaları sağlar"),
-    "service_role": ("critical", "Supabase service_role anahtarı sızmış: RLS'i atlar, anahtarı hemen yenileyin"),
+# Semgrep'in GitHub Actions kuralı → aynı sorunu bulan zizmor denetimi. True: aynı satır şartı yok, aynı dosya
+# yeter (zizmor tetikleyiciyi, Semgrep checkout adımını işaretler).
+SEMGREP_TO_ZIZMOR = {
+    "run-shell-injection": ("template-injection", False),
+    "github-actions-mutable-action-tag": ("unpinned-uses", False),
+    "dependabot-missing-cooldown": ("dependabot-cooldown", False),
+    "pull-request-target-code-checkout": ("dangerous-triggers", True),
+}
+# actionlint denetimi → aynı sorunu bulan zizmor denetimi. Kimlik bilgisinde zizmor container'ı, actionlint parola
+# satırını işaretler; bu yüzden aynı dosya yeter.
+ACTIONLINT_TO_ZIZMOR = {
+    "untrusted-input": ("template-injection", False),
+    "credentials": ("hardcoded-container-credentials", True),
 }
 
 
-def parse_gitleaks(data, target):
-    for r in data or []:
-        severity, title = SUPABASE_KEYS.get(
-            r.get("SupabaseRole"), ("critical", f"Sızdırılmış sır: {r.get('Description') or r.get('RuleID')}"))
-        yield finding(
-            "gitleaks", r.get("RuleID", "secret"), severity, title,
-            file=rel(r.get("File"), target), line=r.get("StartLine"),
-            ids=[r.get("Fingerprint")],
-            detail=f"commit {r['Commit'][:10]}" if r.get("Commit") else "",
-        )
+def _merge_into_zizmor(findings, tool, mapping, rule_key, keep_rule_ids):
+    """Aynı GitHub Actions sorununu iki araç ayrı ayrı raporlamasın; zizmor kaydı esas alınır.
+
+    Yorumla gizlenmiş zizmor kaydı diğer aracın bulgusunu yutmaz. Asıl kayıt zizmor'unki olduğu için fingerprint'i
+    değişmez.
+    """
+    zizmor = [f for f in findings if f["tool"] == "zizmor" and not f.get("inline_ignore")]
+    absorbed, merged = set(), {}
+    for i, f in enumerate(findings):
+        if f["tool"] != tool:
+            continue
+        pair = mapping.get(rule_key(f["rule_id"]))
+        if not pair:
+            continue
+        ident, file_level = pair
+        hit = next((z for z in zizmor if z["rule_id"] == ident and z["file"] == f["file"]
+                    and (file_level or z["line"] == f["line"])), None)
+        if hit is None:
+            continue
+        absorbed.add(i)
+        key = id(hit)
+        cur = merged.get(key, hit)
+        merged[key] = {**cur, "severity": min(cur["severity"], f["severity"], key=lambda s: RANK[s]),
+                       "also_found_by": sorted({*cur.get("also_found_by", []), tool})}
+        if keep_rule_ids:
+            merged[key]["also_rule_ids"] = sorted({*cur.get("also_rule_ids", []), f["rule_id"]})
+    return [merged.get(id(f), f) for i, f in enumerate(findings) if i not in absorbed]
 
 
-def _osv_fixed(vulns, pkg_name):
-    """Her sürüm dalının düzeltmesi; mevcut sürüme uyanı best_fix seçer."""
-    fixes = []
-    for v in vulns:
-        for aff in v.get("affected", []):
-            if aff.get("package", {}).get("name", "").lower() != pkg_name.lower():
-                continue
-            for rng in aff.get("ranges", []):
-                for ev in rng.get("events", []):
-                    if ev.get("fixed") and ev["fixed"] not in fixes:
-                        fixes.append(ev["fixed"])
-    return ", ".join(fixes)
+def merge_semgrep_into_zizmor(findings):
+    """Semgrep kural kimliği also_rule_ids'te kalır: o kurala yazılmış .security-ignore.yml kaydı birleşik kayıtta da
+    eşleşir."""
+    return _merge_into_zizmor(findings, "semgrep", SEMGREP_TO_ZIZMOR, lambda rid: rid.rsplit(".", 1)[-1], True)
 
 
-def parse_osv(data, target, source=""):
-    for res in (data or {}).get("results", []):
-        src = source or rel(res.get("source", {}).get("path"), target)
-        for pkg in res.get("packages", []):
-            info = pkg.get("package", {})
-            vulns = {v["id"]: v for v in pkg.get("vulnerabilities", [])}
-            groups = pkg.get("groups") or [{"ids": [i]} for i in vulns]
-            for g in groups:
-                gv = [vulns[i] for i in g.get("ids", []) if i in vulns]
-                sev = cvss_to_sev(g.get("max_severity"))
-                if not sev:
-                    sev = next((word_to_sev(v.get("database_specific", {}).get("severity"))
-                                for v in gv if v.get("database_specific", {}).get("severity")), None)
-                ids = set(g.get("ids", [])) | set(g.get("aliases", []))
-                for v in gv:
-                    ids |= set(v.get("aliases", []))
-                main = sorted(ids, key=lambda x: (not x.startswith("CVE-"), not x.startswith("GHSA-"), x))[0]
-                summary = next((v.get("summary") for v in gv if v.get("summary")), "")
-                yield finding(
-                    "osv", main, sev or "medium",
-                    f"{info.get('name')} {info.get('version')}: {summary or main}",
-                    file=src, package=info.get("name", ""), version=info.get("version", ""),
-                    fixed=_osv_fixed(gv, info.get("name", "")), ids=list(ids),
-                    url=f"https://osv.dev/vulnerability/{g.get('ids', [main])[0]}",
-                )
-
-
-def parse_pip_audit(data, target, source=""):
-    for dep in (data or {}).get("dependencies", []):
-        for v in dep.get("vulns", []):
-            yield finding(
-                "pip-audit", v["id"], "medium",  # pip-audit önem derecesi vermez; OSV ile eşleşirse oradan alınır
-                f"{dep['name']} {dep.get('version', '')}: {v['id']}",
-                file=source, package=dep["name"], version=dep.get("version", ""),
-                fixed=", ".join(v.get("fix_versions", [])), ids=[v["id"], *v.get("aliases", [])],
-                url=f"https://osv.dev/vulnerability/{v['id']}",
-                detail=(v.get("description") or "")[:300],
-            )
-
-
-def parse_bandit(data, target):
-    for r in (data or {}).get("results", []):
-        sev = word_to_sev(r.get("issue_severity")) or "medium"
-        if str(r.get("issue_confidence", "")).upper() == "LOW" and sev != "low":
-            sev = SEVERITIES[min(RANK[sev] + 1, RANK["low"])]  # düşük güvende bir kademe indir
-        cwe = (r.get("issue_cwe") or {}).get("id")
-        yield finding(
-            "bandit", r.get("test_id", ""), sev,
-            f"{r.get('test_name', '')}: {r.get('issue_text', '')}",
-            file=rel(r.get("filename"), target), line=r.get("line_number"),
-            ids=[f"CWE-{cwe}"] if cwe else [], url=r.get("more_info", ""),
-        )
-
-
-def parse_semgrep(data, target):
-    for r in (data or {}).get("results", []):
-        extra = r.get("extra", {})
-        meta = extra.get("metadata", {}) or {}
-        sev = word_to_sev(extra.get("severity")) or "medium"
-        if meta.get("impact") and meta.get("confidence"):
-            # Kayıt defteri kuralları için etki/güven bilgisi varsa daha isabetli derece
-            sev = word_to_sev(meta["impact"]) or sev
-        cwes = meta.get("cwe") or []
-        cwes = [cwes] if isinstance(cwes, str) else cwes
-        yield finding(
-            "semgrep", r.get("check_id", ""), sev, extra.get("message", ""),
-            file=rel(r.get("path"), target), line=r.get("start", {}).get("line"),
-            ids=[c.split(":")[0] for c in cwes],
-            url=(meta.get("references") or [""])[0] if isinstance(meta.get("references"), list) else "",
-        )
-
-
-def semgrep_partial_note(data, target) -> str:
-    """Kısmen okunan dosya taramayı eksik saydırmaz ama "ok" satırında görünmeli."""
-    paths = sorted({rel(e["path"], target) for e in (data or {}).get("errors", []) if e.get("path")})
-    if not paths:
-        return ""
-    return f"{len(paths)} dosya kısmen ayrıştırılamadı: " + ", ".join(paths[:3]) + ("…" if len(paths) > 3 else "")
-
-
-def parse_supabase(data, target):
-    for r in (data or {}).get("results", []):
-        yield finding("supabase", r.get("rule_id", ""), r.get("severity"), r.get("title", ""),
-                      file=r.get("file", ""), line=r.get("line"))
-
-
-def parse_trivy(data, target):
-    for res in (data or {}).get("Results", []) or []:
-        for m in res.get("Misconfigurations", []) or []:
-            if m.get("Status", "FAIL") != "FAIL":
-                continue
-            yield finding(
-                "trivy", m.get("AVDID") or m.get("ID", ""), word_to_sev(m.get("Severity")),
-                f"{m.get('Title', '')}: {m.get('Message', '')}",
-                file=rel(res.get("Target"), target),
-                line=(m.get("CauseMetadata") or {}).get("StartLine"),
-                ids=[m.get("ID"), m.get("AVDID")], url=m.get("PrimaryURL", ""),
-            )
-
-
-def parse_trivy_image(data, target):
-    for res in (data or {}).get("Results", []) or []:
-        for v in res.get("Vulnerabilities", []) or []:
-            yield finding(
-                "trivy-image", v.get("VulnerabilityID", ""), word_to_sev(v.get("Severity")),
-                f"{v.get('PkgName')} {v.get('InstalledVersion', '')}: {v.get('Title') or v.get('VulnerabilityID')}",
-                file=res.get("Target", ""), package=v.get("PkgName", ""), version=v.get("InstalledVersion", ""),
-                fixed=v.get("FixedVersion", ""), ids=[v.get("VulnerabilityID")], url=v.get("PrimaryURL", ""),
-            )
-
-
-def parse_zap(data, target):
-    for site in (data or {}).get("site", []):
-        for a in site.get("alerts", []):
-            instances = a.get("instances") or [{}]
-            yield finding(
-                "zap", f"zap-{a.get('pluginid', '')}", ZAP_RISK.get(str(a.get("riskcode")), "medium"), a.get("name", ""),
-                file=instances[0].get("uri", site.get("@name", "")), ids=[f"CWE-{a['cweid']}"] if a.get("cweid") else [],
-                detail=f"{a.get('count', len(instances))} örnek",
-            )
-
-
-def parse_mobsf(data, target):
-    from mobsf_summary import flutter_false_positive
-    for key, sev in (("high", "high"), ("warning", "medium")):
-        for item in (data or {}).get(key, []):
-            if not flutter_false_positive(item):
-                title = str(item.get("title", ""))
-                yield finding("mobsf", f"mobsf-{item.get('section', 'genel')}", sev, title, file=str(item.get("section", "")))
-
-
-def parse_schemathesis(path: Path):
-    """JUnit raporundaki başarısız kontroller; yetki kodları yüksek, diğerleri düşük derecelidir."""
-    from schemathesis_report import AUTHZ_CODES
-    root = ET.parse(path).getroot()
-    for case in root.iter("testcase"):
-        for failure in case.findall("failure"):
-            for code in (failure.get("message") or "").split(", "):
-                yield finding("schemathesis", code or "schemathesis", "high" if code in AUTHZ_CODES else "low",
-                              f"{case.get('name')}: {AUTHZ_CODES.get(code, code)}", file=case.get("name") or "")
-
-
-def parse_dotnet(data, target):
-    for proj in (data or {}).get("projects", []):
-        for fw in proj.get("frameworks", []):
-            for kind in ("topLevelPackages", "transitivePackages"):
-                for p in fw.get(kind, []):
-                    for v in p.get("vulnerabilities", []):
-                        url = v.get("advisoryurl", "")
-                        ghsa = re.search(r"GHSA-[\w-]+", url)
-                        yield finding(
-                            "dotnet", ghsa.group(0) if ghsa else url, word_to_sev(v.get("severity")),
-                            f"{p['id']} {p.get('resolvedVersion', '')}: bilinen açık"
-                            + (" (dolaylı bağımlılık)" if kind == "transitivePackages" else ""),
-                            file=rel(proj.get("path"), target), package=p["id"],
-                            version=p.get("resolvedVersion", ""), ids=[ghsa.group(0)] if ghsa else [], url=url,
-                        )
+def merge_actionlint_into_zizmor(findings):
+    """actionlint yeni araç olduğu için ona yazılmış eski bastırma kaydı yoktur; kural kimliği taşınmaz."""
+    return _merge_into_zizmor(findings, "actionlint", ACTIONLINT_TO_ZIZMOR, lambda rid: rid, False)
 
 
 # ------------------------------------------------------------------ tekrar ayıklama
@@ -460,219 +229,56 @@ def load_baseline(path: Path):
     return {f.get("fingerprint") for f in data["findings"]}
 
 
-# ------------------------------------------------------------------ bastırma
-def ignore_problem(it) -> str | None:
-    """Uygulanamayacak kaydın nedenini döner. Bu kayıtlar bulguyu bastırmaz, raporda listelenir."""
-    ident = str(it["id"])
-    if ident.upper().startswith("CWE-"):
-        return "CWE ile toplu bastırma yapılamaz; kural veya açık kimliği verin"
-    if not ident.strip("*?[]"):
-        return "id yalnızca joker karakter olamaz"
-    if not it.get("reason"):
-        return "reason zorunlu"
-    if not it.get("expires"):
-        return "expires zorunlu"
-    try:
-        dt.date.fromisoformat(str(it["expires"]))
-    except ValueError:
-        return f"expires geçersiz: {it['expires']} (YYYY-MM-DD olmalı)"
-    return None
+def source_of(report: Path) -> str:
+    src = report.with_suffix(".source")
+    return src.read_text(encoding="utf-8").strip() if src.exists() else ""
 
 
-def load_ignores(target: Path):
-    path = next((p for p in (target / ".security-ignore.yml", target / ".security-ignore.yaml") if p.exists()), None)
-    if not path:
-        return [], []
-    try:
-        import yaml  # type: ignore
-        items = yaml.safe_load(path.read_text(encoding="utf-8")) or []
-    except ImportError:
-        items, cur = [], None
-        for raw in path.read_text(encoding="utf-8").splitlines():
-            line = raw.split(" #")[0].rstrip()
-            if not line.strip() or line.lstrip().startswith("#"):
-                continue
-            m = re.match(r"^\s*(-\s+)?([\w-]+):\s*(.*)$", line)
-            if not m:
-                continue
-            if m.group(1):
-                cur = {}
-                items.append(cur)
-            if cur is not None:
-                cur[m.group(2)] = m.group(3).strip().strip("'\"")
-    today = dt.date.today()
-    active, issues = [], []
-    for it in items:
-        if not isinstance(it, dict) or not it.get("id"):
-            issues.append({"id": "?", "status": "geçersiz", "detail": "id zorunlu"})
-            continue
-        ident = str(it["id"])
-        problem = ignore_problem(it)
-        if problem:
-            issues.append({"id": ident, "status": "geçersiz", "detail": problem})
-            continue
-        expires = dt.date.fromisoformat(str(it["expires"]))
-        if expires < today:
-            issues.append({"id": ident, "status": "süresi doldu", "detail": str(expires)})
-            continue
-        if (expires - today).days <= EXPIRY_WARNING_DAYS:
-            issues.append({"id": ident, "status": "süresi doluyor", "detail": str(expires)})
-        active.append(it)
-    return active, issues
+def collect(path: Path, spec, target: Path, problems: dict, notes: dict):
+    """Tek raporun bulguları ve ham verisi; okunamayan rapor araç için problems'e yazılır."""
+    if spec.xml:
+        try:
+            return list(spec.parse(path)), None
+        except spec.read_errors:
+            problems[spec.name] = f"{path.name}: rapor okunamadı"
+            return [], None
+    extra = (source_of(path),) if spec.with_source else ()
+    data, items = read_report(path, spec, target, problems, *extra)
+    if spec.note:
+        notes[spec.name] = spec.note(data, target)
+    return items, data
 
 
-def is_ignored(f, ignores):
-    for it in ignores:
-        ident = str(it["id"])
-        # Semgrep kural kimliği dizinle başlar (rules.semgrep.ad); yalnızca kural adı da eşleşir
-        if (ident != f["rule_id"] and ident not in f["ids"] and not fnmatch.fnmatch(f["rule_id"], ident)
-                and not f["rule_id"].endswith("." + ident)):
-            continue
-        # Birleşmiş kayıtta başka konum kapsam dışındaysa bastırma açığı orada da gizlerdi
-        if it.get("path") and not all(fnmatch.fnmatch(loc, str(it["path"])) for loc in f.get("locations") or [f["file"]]):
-            continue
-        if it.get("tool") and it["tool"] != f["tool"]:
-            continue
-        return it.get("reason", "gerekçe yok")
-    return None
-
-
-# ------------------------------------------------------------------ çıktılar
-def finished_tools(statuses):
-    """Sorunsuz biten araçlar: bulgusu olmasa da SARIF'te boş run alırlar.
-
-    Code Scanning bir aracın açık uyarılarını yalnızca o araç için yeni bir run gelince kapatır;
-    run hiç yazılmazsa düzeltilen bulgular açık kalır. Tamamlanmayan aracın boş run'ı ise
-    uyarılarını düzeltilmiş gibi kapatırdı, bu yüzden onlar dışarıda kalır.
-    """
-    incomplete = {SARIF_TOOL.get(t, t) for t, st, _ in statuses if st in INCOMPLETE_STATUSES}
-    done = {SARIF_TOOL.get(t, t) for t, st, _ in statuses if st == "ok"}
-    return done - incomplete - NO_ALERTS
-
-
-def to_sarif(findings, finished=()):
-    level = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "info": "note"}
-    score = {"critical": "9.5", "high": "8.0", "medium": "5.5", "low": "2.0", "info": "0.0"}
-    runs = []
-    for tool in sorted({f["tool"] for f in findings} | set(finished)):
-        rules, results = {}, []
-        for f in (x for x in findings if x["tool"] == tool):
-            rid = f["rule_id"] or "unknown"
-            rules.setdefault(rid, {
-                "id": rid, "shortDescription": {"text": f["title"][:120]},
-                "helpUri": f["url"] or None,
-                "properties": {"security-severity": score[f["severity"]], "tags": ["security"]},
-            })
-            loc = {"physicalLocation": {"artifactLocation": {"uri": f["file"] or "."}}}
-            if f["line"]:
-                loc["physicalLocation"]["region"] = {"startLine": int(f["line"])}
-            others = [{"physicalLocation": {"artifactLocation": {"uri": p}}} for p in f.get("locations", []) if p != f["file"]]
-            msg = f["title"] + (f" → düzeltilmiş sürüm: {f['fixed_version']}" if f["fixed_version"] else "")
-            result = {"ruleId": rid, "level": level[f["severity"]], "message": {"text": msg}, "locations": [loc, *others]}
-            if f.get("fingerprint"):
-                result["partialFingerprints"] = {"securityToolkit/v1": f["fingerprint"]}
-            results.append(result)
-        for r in rules.values():
-            if not r["helpUri"]:
-                del r["helpUri"]
-        runs.append({"tool": {"driver": {"name": tool, "rules": list(rules.values())}}, "results": results})
-    return {"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0", "runs": runs}
-
-
-def md_escape(s: str) -> str:
-    return str(s).replace("|", "\\|").replace("\n", " ")
-
-
-def to_markdown(active, ignored, statuses, stacks, fail_on, failed, unresolved=(), incomplete=(), ignore_issues=(), baseline=False):
-    counts = {s: sum(1 for f in active if f["severity"] == s) for s in SEVERITIES}
-    lines = ["## 🔐 Güvenlik taraması", ""]
-    verdict = "❌ **Eşik aşıldı**" if failed else "⚠️ **Tarama eksik**" if incomplete else "✅ **Eşik aşılmadı**"
-    lines.append(f"{verdict} — başarısızlık eşiği: `{fail_on}` · yığınlar: {', '.join(stacks) or '—'}")
-    lines.append("")
-    lines.append(" · ".join(f"{EMOJI[s]} {s}: **{counts[s]}**" for s in SEVERITIES if s != "info"))
-    if baseline:
-        fresh = sum(1 for f in active if f["new"])
-        lines.append(f"\nTaban dala göre **{fresh} yeni**, {len(active) - fresh} mevcut bulgu. Eşik yalnızca yeni bulgulara uygulanır.")
-    if incomplete:
-        names = ", ".join(f"{TOOL_NAMES.get(t, t)} ({st})" for t, st, _ in incomplete)
-        lines.append(f"\n**Şu araçlar tam çalışmadı:** {names}. Bu sonuç temiz tarama sayılmaz.")
-    if ignored:
-        lines.append(f"\n_{len(ignored)} bulgu `.security-ignore.yml` ile bastırıldı._")
-    if unresolved:
-        lines.append(f"\n_{len(unresolved)} OSV bulgusu atlandı: pip-audit bu paketleri başka sürüme çözdü."
-                     " Sürümleri kilit dosyasıyla sabitlemek kurulumu tekrarlanabilir kılar._")
-    if ignore_issues:
-        lines.append("\n**Bastırma dosyasında dikkat gerektiren kayıtlar:**\n")
-        lines += [f"- `{md_escape(i['id'])}`: {i['status']} ({md_escape(i['detail'])})" for i in ignore_issues]
-    lines += ["", "<details><summary>Araç durumu</summary>", "", "| Araç | Durum | Not |", "|---|---|---|"]
-    icon = {"ok": "✅", "partial": "⚠️", "skipped": "⏭️", "missing": "➖", "error": "❌"}
-    for tool, st, note in statuses:
-        lines.append(f"| {TOOL_NAMES.get(tool, tool)} | {icon.get(st, st)} {st} | {md_escape(note)} |")
-    lines += ["", "</details>", ""]
-    if active:
-        lines += ["| Derece | Araç | Bulgu | Konum | Düzeltme |", "|---|---|---|---|---|"]
-        for f in sorted(active, key=lambda x: (RANK[x["severity"]], x["tool"], x["file"]))[:100]:
-            others = [p for p in f.get("locations", []) if p != f["file"]]
-            where = f["file"] + (f":{f['line']}" if f["line"] else "") + "".join(f", {p}" for p in others[:3])
-            where += f" +{len(others) - 3} konum" if len(others) > 3 else ""
-            fix = f"`{f['fixed_version']}`" if f["fixed_version"] else ""
-            title = f"[{md_escape(f['title'][:110])}]({f['url']})" if f["url"] else md_escape(f["title"][:110])
-            mark = "🆕 " if baseline and f["new"] else ""
-            lines.append(f"| {mark}{EMOJI[f['severity']]} {f['severity']} | {f['tool']} | {title} | `{md_escape(where)}` | {fix} |")
-        if len(active) > 100:
-            lines.append(f"\n_…ve {len(active) - 100} bulgu daha; tamamı `findings.json` içinde._")
-    elif incomplete:
-        lines.append("Çalışan araçlarda bulgu yok, ama tarama eksik.")
-    else:
-        lines.append("Bulgu yok. 🎉")
-    return "\n".join(lines) + "\n"
-
-
-def main():
+def parse_args():
     ap = argparse.ArgumentParser()
     ap.add_argument("--reports", required=True)
     ap.add_argument("--target", default=".")
     ap.add_argument("--fail-on", default="high", choices=SEVERITIES[:-1] + ["none"])
     ap.add_argument("--allow-incomplete", action="store_true")
     ap.add_argument("--baseline", type=Path, help="Taban dalın findings.json dosyası; eşik yalnızca yeni bulgulara uygulanır")
-    a = ap.parse_args()
-    out, target = Path(a.reports), Path(a.target).resolve()
+    return ap.parse_args()
 
-    findings, problems = [], {}
-    parsers = [("gitleaks", parse_gitleaks), ("osv", parse_osv), ("bandit", parse_bandit),
-               ("semgrep", parse_semgrep), ("trivy", parse_trivy), ("trivy-image", parse_trivy_image),
-               ("zap", parse_zap), ("mobsf", parse_mobsf), ("supabase", parse_supabase), ("sbom", lambda data, target: [])]
-    semgrep_note = ""
-    for tool, fn in parsers:
-        if (out / REPORT_FILES[tool]).exists():
-            data, items = read_report(out / REPORT_FILES[tool], tool, fn, target, problems)
+
+def load_findings(out: Path, target: Path):
+    """Kayıt tablosundaki her aracın raporunu okur. Döner: bulgular, rapor sorunları, durum notları, pip-audit sürümleri."""
+    findings, problems, resolved = [], {}, {}
+    notes = {s.name: "" for s in REGISTRY if s.note}
+    for spec in REGISTRY:
+        paths = ([Path(p) for p in sorted(glob.glob(str(out / spec.report)))] if spec.multi
+                 else [out / spec.report] if (out / spec.report).exists() else [])
+        for path in paths:
+            items, data = collect(path, spec, target, problems, notes)
             findings += items
-            if tool == "semgrep":
-                semgrep_note = semgrep_partial_note(data, target)
+            if spec.name == "pip-audit":  # OSV bulgusunun gerçekten kurulacak sürüme uyup uymadığı buradan bilinir
+                resolved[source_of(path)] = {norm_pkg(d["name"]): d["version"]
+                                             for d in (data or {}).get("dependencies", []) if d.get("version")}
+    return findings, problems, notes, resolved
 
-    def source_of(report):
-        src = Path(report).with_suffix(".source")
-        return src.read_text(encoding="utf-8").strip() if src.exists() else ""
 
-    for p in sorted(glob.glob(str(out / "osv-deno-*.json"))):
-        findings += read_report(Path(p), "osv-deno", parse_osv, target, problems, source_of(p))[1]
-    resolved = {}
-    for p in sorted(glob.glob(str(out / "pip-audit-*.json"))):
-        source = source_of(p)
-        data, items = read_report(Path(p), "pip-audit", parse_pip_audit, target, problems, source)
-        findings += items
-        resolved[source] = {norm_pkg(d["name"]): d["version"] for d in (data or {}).get("dependencies", []) if d.get("version")}
-    for p in sorted(glob.glob(str(out / "dotnet-*.json"))):
-        findings += read_report(Path(p), "dotnet", parse_dotnet, target, problems)[1]
-
-    for p in sorted(glob.glob(str(out / "schemathesis" / "*.xml"))):
-        try:
-            findings += list(parse_schemathesis(Path(p)))
-        except ET.ParseError:
-            problems["schemathesis"] = f"{Path(p).name}: rapor okunamadı"
-
+def triage(findings, resolved, target: Path, baseline: Path | None):
+    """Tekrarları ayıklar, bastırmaları uygular, gruplar ve taban çizgisine göre yeni bulguları işaretler."""
     findings, unresolved = drop_unresolved_osv(findings, resolved)
-    findings = dedupe(findings)
+    findings = merge_actionlint_into_zizmor(merge_semgrep_into_zizmor(dedupe(findings)))
     ignores, ignore_issues = load_ignores(target)
     active, ignored = [], []
     for f in findings:
@@ -680,10 +286,13 @@ def main():
         (ignored if reason else active).append({**f, "ignored_reason": reason} if reason else f)
     active = group_by_package(active)
     add_fingerprints(active)
-    known = load_baseline(a.baseline) if a.baseline else None
+    known = load_baseline(baseline) if baseline else None
     for f in active:
         f["new"] = known is None or f["fingerprint"] not in known
+    return active, ignored, unresolved, ignore_issues, known
 
+
+def build_statuses(out: Path, problems: dict, notes: dict):
     statuses = []
     if (out / "_status.tsv").exists():
         for row in (out / "_status.tsv").read_text(encoding="utf-8").splitlines():
@@ -697,8 +306,17 @@ def main():
             problems.setdefault(tool, "rapor dosyası oluşmadı")
     seen = {t for t, _, _ in statuses}
     statuses = [(t, "error", problems[t]) if t in problems
-                else (t, st, semgrep_note) if t == "semgrep" and st == "ok" else (t, st, n) for t, st, n in statuses]
+                else (t, st, notes[t]) if t in notes and st == "ok" else (t, st, n) for t, st, n in statuses]
     statuses += [(t, "error", note) for t, note in problems.items() if t not in seen]
+    return statuses
+
+
+def main():
+    a = parse_args()
+    out, target = Path(a.reports), Path(a.target).resolve()
+    findings, problems, notes, resolved = load_findings(out, target)
+    active, ignored, unresolved, ignore_issues, known = triage(findings, resolved, target, a.baseline)
+    statuses = build_statuses(out, problems, notes)
     incomplete = [row for row in statuses if row[1] in INCOMPLETE_STATUSES]
     stacks = (out / "_stacks.txt").read_text().split() if (out / "_stacks.txt").exists() else []
 

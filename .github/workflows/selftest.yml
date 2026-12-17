@@ -6,6 +6,7 @@ on:
     branches: [main]
   schedule:
     - cron: "23 5 * * 1"   # haftalık: araç çıktıları ve kural kayıt defteri değişmiş mi
+  workflow_call:   # docker-publish yayından önce çağırır; biri kırılırsa imaj yayınlanmaz
 
 permissions:
   contents: read
@@ -16,17 +17,55 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
       - name: Birim testleri
         run: python -m unittest discover tests -v
 
+  # Toolkit projelere uyguladığı taramayı kendine de uygular; kabul edilen bulgular .security-ignore.yml'de
+  self-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0   # gitleaks tüm geçmişi tarasın
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: Araçları kur
+        run: bash scripts/install-tools.sh
+      # Repo public olabilir: bulgular log ve iş özetine yazılmaz, yalnızca sayılar ve araç durumu.
+      # Ayrıntı için yerelde: bash scripts/scan.sh --path . --fail-on high
+      - name: Kendi reposunu tara
+        run: |
+          set +e
+          PATH="$HOME/.security-tools/bin:$PATH" env -u GITHUB_STEP_SUMMARY bash scripts/scan.sh --path . --fail-on high > /dev/null 2>&1
+          rc=$?
+          set -e
+          if [[ ! -s security-reports/findings.json ]]; then
+            echo "::error::Self-scan raporu oluşmadı (çıkış kodu $rc); temiz sayılmaz."; exit 1
+          fi
+          {
+            echo "### Self-scan (çıkış kodu $rc)"
+            jq -r '"critical \(.counts.critical // 0) · high \(.counts.high // 0) · medium \(.counts.medium // 0) · low \(.counts.low // 0)"' security-reports/findings.json
+            jq -r '.tools[] | "- \(.tool): \(.status)"' security-reports/findings.json
+          } >> "$GITHUB_STEP_SUMMARY" || echo "- rapor oluşmadı" >> "$GITHUB_STEP_SUMMARY"
+          [[ $rc -eq 3 ]] && echo "::error::Self-scan eksik: en az bir araç çalışmadı; temiz sayılmaz."
+          [[ $rc -eq 1 ]] && echo "::error::Self-scan eşiği (high) aştı; yerelde scan.sh ile inceleyin."
+          exit $rc
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
@@ -38,7 +77,7 @@ jobs:
         run: python -m unittest discover tests -v
       - name: Uçtan uca yetki testi
         run: |
-          pip install -q -r scripts/requirements-deep.txt
+          pip install -q --require-hashes --only-binary=:all: -r scripts/requirements-deep.txt
           python tests/e2e_authz.py
       - name: Yetki matrisi örneği
         run: |
@@ -46,9 +85,14 @@ jobs:
           pytest examples/authz -q
       - name: Kabuk betikleri
         run: shellcheck -S warning scripts/*.sh docker/*.sh
+      # Söz dizimi, expression ve needs hataları; runner'daki shellcheck ile run: bloklarını da denetler
+      - name: Workflow'lar
+        run: |
+          bash scripts/install-tools.sh --only actionlint
+          ~/.security-tools/bin/actionlint
       - name: Semgrep kurallarını doğrula
         run: |
-          pip install -q -r scripts/requirements-tools.txt
+          pip install -q --require-hashes --only-binary=:all: -r scripts/requirements-tools.txt
           semgrep --validate --metrics=off --config rules/semgrep
           semgrep --test --metrics=off --config rules/semgrep tests/semgrep
       - name: Araç kurulumu çalışıyor mu
@@ -62,6 +106,21 @@ jobs:
             echo "::error::Bozuk özetle kurulum başarılı oldu"; exit 1
           fi
           test ! -e "$work/tools/bin/osv-scanner"
+      - name: Hash'i tutmayan Python paketi kurulmuyor mu
+        run: |
+          work="$(mktemp -d)"
+          cp scripts/install-tools.sh scripts/tool-checksums.txt "$work/"
+          # semgrep'in tüm dosya özetlerini bozar (pip birinin eşleşmesini yeterli sayar); kurulum reddedilmeli
+          awk -v z="$(printf '0%.0s' {1..64})" '/^[^ #]/ { s = /^semgrep==/ } s { sub(/sha256:[0-9a-f]+/, "sha256:" z) } 1' \
+            scripts/requirements-tools.txt > "$work/requirements-tools.txt"
+          if cmp -s scripts/requirements-tools.txt "$work/requirements-tools.txt"; then
+            echo "::error::semgrep satırı bulunamadı, özetler bozulmadı"; exit 1
+          fi
+          if out="$(SECURITY_TOOLS_DIR="$work/tools" bash "$work/install-tools.sh" --only python 2>&1)"; then
+            echo "::error::Bozuk hash ile Python araçları kuruldu"; exit 1
+          fi
+          # Ağ veya Python hatası da kurulumu düşürür; test yalnızca hash reddini kabul eder
+          grep -q "DO NOT MATCH THE HASHES" <<<"$out" || { echo "$out" | tail -20; echo "::error::Kurulum hash dışı bir nedenle başarısız"; exit 1; }
       - name: Gerçek araçlarla sözleşme testi
         run: PATH="$HOME/.security-tools/bin:$PATH" python tests/contract.py
       - name: Şablon kendi taramasından geçiyor mu

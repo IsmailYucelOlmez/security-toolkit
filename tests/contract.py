@@ -47,11 +47,21 @@ def a(q, db, raw, cmd):
     "web/public.html": '<div data-anon-key="' + "sb_publishable_" + "Zk3Vq8Lm2Xw9Rt5Ny7Pb4Hd6Gf1Js0Ac" + '"></div>\n',
     "web/anon.ts": f'const supabaseKey = "{supabase_jwt("anon")}";\n',
     "web/service.ts": f'const supabaseKey = "{supabase_jwt("service_role")}";\n',
+    ".github/workflows/ci.yml": "on: pull_request\npermissions: {}\njobs:\n  t:\n    runs-on: ubuntu-latest\n"
+                                "    needs: [lint]\n"
+                                "    steps:\n      - run: echo \"${{ github.event.pull_request.title }}\"\n"
+                                "      - run: |\n          echo hi\n"
+                                "          echo \"${{ github.event.pull_request.body }}\"\n",
+    # Taranan deponun actionlint yapılandırması her şeyi kapatmaya çalışır; toolkit bunu okumamalı
+    ".github/actionlint.yaml": 'paths:\n  "**":\n    ignore: [".*"]\n',
+    "web/server.js": 'const express = require("express");\nconst cors = require("cors");\nconst app = express();\n'
+                     'app.use(cors({ origin: true, credentials: true }));\n',
     "web/secret.html": '<div data-api-key="' + "sb_secret_" + "Zk3Vq8Lm2Xw9Rt5Ny7Pb4Hd6Gf1Js0Ac" + '"></div>\n',
 }
-EXPECTED_TOOLS = {"gitleaks", "osv", "bandit", "semgrep", "trivy"}
+EXPECTED_TOOLS = {"gitleaks", "osv", "bandit", "semgrep", "trivy", "zizmor", "actionlint"}
 EXPECTED_RULES = {"rules.semgrep.fastapi-debug-enabled", "rules.semgrep.sqlalchemy-text-fstring",
-                  "rules.semgrep.dart-bad-certificate-callback", "rules.semgrep.android-cleartext-traffic", "B602"}
+                  "rules.semgrep.dart-bad-certificate-callback", "rules.semgrep.android-cleartext-traffic", "B602",
+                  "template-injection", "rules.semgrep.node-cors-credentials-any-origin", "job-needs"}
 
 
 def main():
@@ -96,6 +106,13 @@ def main():
         jwt = {f["file"]: f["severity"] for f in data["findings"] if f["tool"] == "gitleaks" and f["file"].endswith(".ts")}
         if jwt != {"web/anon.ts": "low", "web/service.ts": "critical"}:
             problems.append(f"Supabase JWT rolleri ayrılmadı: {jwt}")
+        # Aynı enjeksiyon iki kez raporlanmamalı: tek satırlık ve çok satırlı run: bloğundaki ikisi de zizmor'a katılır
+        injections = [f for f in data["findings"] if f["rule_id"] == "template-injection"]
+        if len(injections) != 2 or not all("actionlint" in f.get("also_found_by", []) for f in injections):
+            problems.append(f"actionlint enjeksiyonu zizmor'a katılmadı: {[(f['line'], f.get('also_found_by')) for f in injections]}")
+        leftover = [f["line"] for f in data["findings"] if f["tool"] == "actionlint" and f["rule_id"] == "untrusted-input"]
+        if leftover:
+            problems.append(f"actionlint enjeksiyonu ayrı kayıt kaldı: satır {leftover}")
         raw = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in (tmp / "security-reports").glob("*.json"))
         if supabase_jwt("service_role") in raw:
             problems.append("gitleaks raporunda maskelenmemiş sır var")

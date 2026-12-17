@@ -51,7 +51,7 @@ class FailClosedTest(unittest.TestCase):
     def run_scan(self, *args):
         # Makinede kurulu araçlar sonucu değiştirmesin: gitleaks ve osv-scanner bulunan dizinler PATH'ten çıkar
         dirs = [d for d in os.environ["PATH"].split(os.pathsep)
-                if not any(shutil.which(t, path=d) for t in ("gitleaks", "osv-scanner"))]
+                if not any(shutil.which(t, path=d) for t in ("gitleaks", "osv-scanner", "actionlint"))]
         env = {**os.environ, "PYTHONUTF8": "1", "SECURITY_TOOLS_DIR": str(self.tools), "PATH": os.pathsep.join(dirs)}
         proc = subprocess.run([find_bash(), str(ROOT / "scripts" / "scan.sh"), "--path", str(self.project), *args],
                               capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
@@ -122,6 +122,105 @@ class FailClosedTest(unittest.TestCase):
         (self.project / "conf.yaml").write_text("anahtar: deger\n")
         _, data = self.run_scan("--only", "gitleaks", "--allow-incomplete")
         self.assertNotIn("infra", data["stacks"])
+
+    def stub_zizmor(self, rc):
+        # Aldığı argümanları kaydeder; gerçek zizmor gibi JSON dizisi basar
+        stub = self.tools / "bin" / "zizmor"
+        stub.write_text(f'#!/usr/bin/env bash\nprintf "%s\\n" "$@" > "$(dirname "$0")/zizmor.args"\n'
+                        f'echo "[]"\nexit {rc}\n', newline="\n")
+        stub.chmod(0o755)
+        return self.tools / "bin" / "zizmor.args"
+
+    def add_cicd_files(self):
+        workflows = self.project / ".github" / "workflows"
+        workflows.mkdir(parents=True)
+        (workflows / "ci.yml").write_text("on: push\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n")
+        vendored = self.project / "node_modules" / "x"
+        vendored.mkdir(parents=True)
+        (vendored / "action.yml").write_text("name: x\nruns: {using: composite, steps: []}\n")
+
+    def test_zizmor_scans_only_detected_files_without_repo_config(self):
+        args_file = self.stub_zizmor(0)
+        self.add_cicd_files()
+        proc, data = self.run_scan("--only", "zizmor")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("cicd", data["stacks"])
+        self.assertEqual(self.tool_status(data, "zizmor"), "ok")
+        args = args_file.read_text().split()
+        # Taranan deponun zizmor.yml'i ve satır içi yorumları denetimi kapatamamalı
+        for flag in ("--offline", "--no-config", "--no-ignores"):
+            self.assertIn(flag, args)
+        self.assertEqual(args[args.index("--") + 1:], [".github/workflows/ci.yml"])
+
+    def test_zizmor_failure_is_incomplete(self):
+        self.stub_zizmor(2)
+        self.add_cicd_files()
+        proc, data = self.run_scan("--only", "zizmor")
+        self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
+        self.assertEqual(self.tool_status(data, "zizmor"), "error")
+
+    def stub_actionlint(self, rc):
+        # Argümanları ve verilen yapılandırma dosyasının içeriğini kaydeder; gerçek actionlint gibi JSON dizisi basar
+        stub = self.tools / "bin" / "actionlint"
+        stub.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$@" > "$(dirname "$0")/actionlint.args"\n'
+                        'cat "$2" > "$(dirname "$0")/actionlint.config"\n'
+                        f'echo "[]"\nexit {rc}\n', newline="\n")
+        stub.chmod(0o755)
+        return self.tools / "bin" / "actionlint.args"
+
+    def test_actionlint_scans_only_workflows_with_an_empty_config(self):
+        args_file = self.stub_actionlint(1)  # 1: bulgu var, araç hatası değil
+        self.add_cicd_files()
+        (self.project / ".github" / "dependabot.yml").write_text("version: 2\nupdates: []\n")
+        # Taranan deponun yapılandırması denetimleri kapatamamalı
+        (self.project / ".github" / "actionlint.yaml").write_text('paths:\n  "**":\n    ignore: [".*"]\n')
+        proc, data = self.run_scan("--only", "actionlint")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(self.tool_status(data, "actionlint"), "ok")
+        args = args_file.read_text().split()
+        self.assertEqual(args[0], "-config-file")
+        self.assertTrue(args[1].endswith("security-reports/_actionlint-config.yaml"), args[1])
+        self.assertEqual((self.tools / "bin" / "actionlint.config").read_text(), "")
+        # shellcheck/pyflakes kapalı: sonuç makinede kurulu olmalarına bağlı olmasın
+        for flag in ("-shellcheck=", "-pyflakes="):
+            self.assertIn(flag, args)
+        # Bileşik action ve dependabot.yml actionlint'e verilmez
+        self.assertEqual(args[args.index("--") + 1:], [".github/workflows/ci.yml"])
+
+    def test_actionlint_failure_is_incomplete(self):
+        self.stub_actionlint(3)
+        self.add_cicd_files()
+        proc, data = self.run_scan("--only", "actionlint")
+        self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
+        self.assertEqual(self.tool_status(data, "actionlint"), "error")
+
+    def test_stale_actionlint_report_is_not_reused(self):
+        reports = self.project / "security-reports"
+        reports.mkdir()
+        (reports / "actionlint.json").write_text(json.dumps([{"message": "eski", "filepath": "w.yml", "line": 1,
+                                                              "kind": "job-needs"}]))
+        _, data = self.run_scan("--only", "actionlint", "--allow-incomplete")
+        self.assertFalse([f for f in data["findings"] if f["tool"] == "actionlint"])
+
+    def test_missing_actionlint_is_incomplete(self):
+        self.add_cicd_files()
+        proc, data = self.run_scan("--only", "actionlint")
+        self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
+        self.assertEqual(self.tool_status(data, "actionlint"), "missing")
+
+    def test_dependabot_only_repo_is_cicd(self):
+        (self.project / ".github").mkdir()
+        (self.project / ".github" / "dependabot.yml").write_text("version: 2\nupdates: []\n")
+        _, data = self.run_scan("--only", "gitleaks", "--allow-incomplete")
+        self.assertIn("cicd", data["stacks"])
+        # Workflow yoksa actionlint çalışmaz, eksik de sayılmaz
+        _, data = self.run_scan("--only", "actionlint", "--allow-incomplete")
+        self.assertIsNone(self.tool_status(data, "actionlint"))
+
+    def test_yaml_outside_workflows_is_not_cicd(self):
+        (self.project / "ci.yml").write_text("on: push\n")
+        _, data = self.run_scan("--only", "gitleaks", "--allow-incomplete")
+        self.assertNotIn("cicd", data["stacks"])
 
     def test_deno_lock_is_scanned_and_reported_with_its_own_path(self):
         self.stub_osv(0)

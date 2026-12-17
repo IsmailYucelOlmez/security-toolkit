@@ -1,0 +1,230 @@
+{
+  "generated_at": "2000-01-01T00:00:00+00:00",
+  "target": "<target>",
+  "stacks": [
+    "cicd"
+  ],
+  "fail_on": "high",
+  "failed": true,
+  "complete": true,
+  "baseline": false,
+  "counts": {
+    "critical": 0,
+    "high": 3,
+    "medium": 0,
+    "low": 3,
+    "info": 0
+  },
+  "tools": [
+    {
+      "tool": "semgrep",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "tool": "zizmor",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "tool": "actionlint",
+      "status": "ok",
+      "note": ""
+    }
+  ],
+  "findings": [
+    {
+      "tool": "semgrep",
+      "rule_id": "yaml.github-actions.security.run-shell-injection.run-shell-injection",
+      "severity": "high",
+      "title": "kabuk enjeksiyonu",
+      "file": ".github/workflows/ci.yml",
+      "line": 15,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        ".github/workflows/ci.yml"
+      ],
+      "fingerprint": "77763b46f203d3f25fbf8b7f93d9f3fb",
+      "new": true
+    },
+    {
+      "tool": "zizmor",
+      "rule_id": "artipacked",
+      "severity": "low",
+      "title": "credential persistence through GitHub Actions artifacts (does not set persist-credentials: false)",
+      "file": ".github/workflows/ci.yml",
+      "line": 9,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "https://docs.zizmor.sh/audits/#artipacked",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        ".github/workflows/ci.yml"
+      ],
+      "fingerprint": "d2e5f3a20ff453f8570e76af7c4a4b1a",
+      "new": true
+    },
+    {
+      "tool": "zizmor",
+      "rule_id": "template-injection",
+      "severity": "high",
+      "title": "code injection via template expansion (may expand into attacker-controllable code)",
+      "file": ".github/workflows/ci.yml",
+      "line": 13,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "https://docs.zizmor.sh/audits/#template-injection",
+      "detail": "",
+      "also_found_by": [
+        "actionlint",
+        "semgrep"
+      ],
+      "locations": [
+        ".github/workflows/ci.yml"
+      ],
+      "also_rule_ids": [
+        "yaml.github-actions.security.run-shell-injection.run-shell-injection"
+      ],
+      "fingerprint": "1c73d2cb8e25b6c811a5df9b25e79f35",
+      "new": true
+    },
+    {
+      "tool": "zizmor",
+      "rule_id": "unpinned-uses",
+      "severity": "high",
+      "title": "unpinned action reference (action is not pinned to a hash (required by blanket policy))",
+      "file": ".github/workflows/ci.yml",
+      "line": 9,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "https://docs.zizmor.sh/audits/#unpinned-uses",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        ".github/workflows/ci.yml"
+      ],
+      "fingerprint": "e2d026be570a02020f38edeb355e0f35",
+      "new": true
+    },
+    {
+      "tool": "actionlint",
+      "rule_id": "job-needs",
+      "severity": "low",
+      "title": "job \"build\" needs job \"lint\" which does not exist in this workflow",
+      "file": ".github/workflows/ci.yml",
+      "line": 5,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "https://github.com/rhysd/actionlint/blob/main/docs/checks.md",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        ".github/workflows/ci.yml"
+      ],
+      "fingerprint": "d897a243301d04f8c51bb7f27d4e82e2",
+      "new": true
+    },
+    {
+      "tool": "actionlint",
+      "rule_id": "expression",
+      "severity": "low",
+      "title": "property \"missing\" is not defined in object type {}",
+      "file": ".github/workflows/ci.yml",
+      "line": 14,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "https://github.com/rhysd/actionlint/blob/main/docs/checks.md",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        ".github/workflows/ci.yml"
+      ],
+      "fingerprint": "49618dbd48589cf66af9cbd79d1aeec0",
+      "new": true
+    }
+  ],
+  "ignored": [
+    {
+      "tool": "zizmor",
+      "rule_id": "dependabot-cooldown",
+      "severity": "medium",
+      "title": "insufficient cooldown in Dependabot updates (insufficient implicit default-days (less than 7))",
+      "file": ".github/dependabot.yml",
+      "line": 3,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "https://docs.zizmor.sh/audits/#dependabot-cooldown",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        ".github/dependabot.yml"
+      ],
+      "ignored_reason": "bilinçli"
+    },
+    {
+      "tool": "zizmor",
+      "rule_id": "dangerous-triggers",
+      "severity": "high",
+      "title": "use of fundamentally insecure workflow trigger (pull_request_target is almost always used insecurely)",
+      "file": ".github/workflows/ci.yml",
+      "line": 3,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "https://docs.zizmor.sh/audits/#dangerous-triggers",
+      "detail": "",
+      "also_found_by": [
+        "semgrep"
+      ],
+      "locations": [
+        ".github/workflows/ci.yml"
+      ],
+      "also_rule_ids": [
+        "yaml.github-actions.security.pull-request-target-code-checkout.pull-request-target-code-checkout"
+      ],
+      "ignored_reason": "eski Semgrep kaydı"
+    },
+    {
+      "tool": "zizmor",
+      "rule_id": "template-injection",
+      "severity": "high",
+      "title": "code injection via template expansion (may expand into attacker-controllable code)",
+      "file": ".github/workflows/ci.yml",
+      "line": 15,
+      "package": "",
+      "version": "",
+      "fixed_version": "",
+      "ids": [],
+      "url": "https://docs.zizmor.sh/audits/#template-injection",
+      "detail": "",
+      "inline_ignore": "satır içi `# zizmor: ignore` yorumu",
+      "also_found_by": [],
+      "locations": [
+        ".github/workflows/ci.yml"
+      ],
+      "ignored_reason": "satır içi `# zizmor: ignore` yorumu"
+    }
+  ],
+  "unresolved_osv": [],
+  "suppression_issues": []
+}

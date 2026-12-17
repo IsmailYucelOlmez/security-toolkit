@@ -13,22 +13,63 @@ projelerini algılar, uygun araçları çalıştırır, sonuçları tek rapora t
 
 ## Hangi araç neyi tarar
 
-| Araç | Python | Flutter | C# / .NET | Docker / IaC |
-|---|:-:|:-:|:-:|:-:|
-| Gitleaks — sızdırılmış sırlar | ✅ | ✅ | ✅ | ✅ |
-| OSV-Scanner — bağımlılık açıkları (kilit dosyaları, `deno.lock` dahil) | ✅ | ✅ `pubspec.lock` | ✅ `packages.lock.json` | |
-| pip-audit — `requirements*.txt` | ✅ | | | |
-| Bandit — Python SAST | ✅ | | | |
-| Semgrep — `p/default` + `rules/semgrep` özel kuralları | ✅ | ✅ | ✅ | |
-| `dotnet list package --vulnerable` | | | ✅ | |
-| Trivy — Dockerfile, Terraform, Kubernetes | | | | ✅ |
+| Araç | Python | Flutter | C# / .NET | Node / TS | Docker / IaC | GitHub Actions |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Gitleaks — sızdırılmış sırlar | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| OSV-Scanner — bağımlılık açıkları (kilit dosyaları, `deno.lock` dahil) | ✅ | ✅ `pubspec.lock` | ✅ `packages.lock.json` | ✅ npm/yarn/pnpm/bun | | |
+| pip-audit — `requirements*.txt` | ✅ | | | | | |
+| Bandit — Python SAST | ✅ | | | | | |
+| Semgrep — `p/default` + `rules/semgrep` özel kuralları | ✅ | ✅ | ✅ | ✅ | | |
+| `dotnet list package --vulnerable` | | | ✅ | | | |
+| Trivy — Dockerfile, Terraform, Kubernetes | | | | | ✅ | |
+| zizmor — workflow, bileşik action ve `dependabot.yml` | | | | | | ✅ |
+| actionlint — workflow söz dizimi ve expression hataları | | | | | | ✅ |
+
+zizmor, `.github/workflows/*.yml`, `action.yml` veya `.github/dependabot.yml` bulunan depolarda çevrimdışı çalışır
+(`--offline`): şablon enjeksiyonu, `pull_request_target` gibi tehlikeli tetikleyiciler, SHA'ya sabitlenmemiş aksiyonlar,
+aşırı `permissions`, checkout kimlik bilgisinin kalması gibi sorunları bulur. GitHub API'si gerektiren denetimler
+(bilinen açıklı aksiyon, sahte commit) kapalıdır, sonuç ağa bağlı değildir. `node_modules` gibi budanan klasörler
+taranmaz. Taranan deponun `zizmor.yml` dosyası okunmaz (`--no-config`), yani PR bir denetimi kapatamaz. Düşük güvenli
+bulgular bir derece düşürülür. Semgrep aynı sorunu bulduysa tek kayıt kalır (`also_found_by: semgrep`): eşleşme aynı
+satırda aranır, `pull_request_target` checkout'u ise aynı dosyadaki tetikleyici bulgusuyla birleşir. Semgrep kural adıyla
+yazılmış bastırma kayıtları (`id: run-shell-injection`) birleşik kayıtta da geçerlidir.
+Satır içi `# zizmor: ignore[template-injection]` bulguyu bastırır ama gizlemez: bulgu özetin bastırılanlar listesinde
+görünür. Süreli bastırma için `.security-ignore.yml` içinde `tool: zizmor` ve denetim adı (`id: artipacked`).
+
+actionlint yalnızca `.github/workflows/*.yml` dosyalarına bakar ve workflow'un çalışıp çalışmayacağını denetler:
+YAML/söz dizimi, tanımsız `steps.*.outputs` gibi expression hataları, olmayan `needs`, geçersiz cron, bilinmeyen
+runner etiketi veya action input'u. Bu bulgular `low` derecededir; kimlik bilgisini düz yazan `container` `high`,
+`run:` içine gömülen güvenilmeyen girdi `medium` sayılır. Bu ikisini zizmor da bulursa tek kayıt kalır
+(`also_found_by: actionlint`); çok satırlı `run: |` bloğunda eşleşme ifadenin geçtiği satırda aranır. Taranan deponun
+`.github/actionlint.yaml` dosyası okunmaz, yani PR denetimi kapatamaz; self-hosted runner etiketleri bu yüzden `low`
+bulgu olarak görünebilir. actionlint'in shellcheck/pyflakes entegrasyonu taramada kapalıdır: toolkit bu araçları kurmaz
+ve sonuç makinede kurulu olup olmamalarına bağlı olmamalıdır. Bastırmak için `tool: actionlint` ve denetim adı
+(`id: job-needs`, `id: runner-label`). zizmor'a katılan güvenilmeyen girdi ve kimlik bilgisi bulguları zizmor kaydı
+olarak kalır; onları zizmor'un denetim adıyla bastırın (`tool: zizmor`, `id: template-injection`). Satır içi
+`# zizmor: ignore[...]` yorumu actionlint bulgusunu gizlemez, Semgrep'te olduğu gibi o bulgu ayrı kayıt olarak kalır.
+actionlint v2.6.0'da eklendi: Docker imajı ve `security-scan.yml` onu kurar; yerel araç dizinini güncellemek için
+`bash scripts/install-tools.sh` komutunu yeniden çalıştırın, yoksa workflow içeren depolarda tarama eksik (`3`) döner.
 
 Özel Semgrep kuralları (`rules/semgrep/`) genel kural setlerinin kaçırdığı kalıpları yakalar:
 FastAPI'de `*` CORS + kimlik bilgisi, debug modu, imzasız JWT, `text(f"...")` SQL; Flutter'da
 gömülü API anahtarı, `SharedPreferences`'ta token, `badCertificateCallback`, şifresiz HTTP, Android manifestinde
 `usesCleartextTraffic="true"`; C#'ta birleştirmeyle kurulan `SqlCommand` ve bağlantı cümlesinde parola.
+Node/TypeScript'te: `origin: true` veya `"*"` + `credentials: true` CORS (Express `cors()`, NestJS `enableCors`),
+istek girdisinden (`req`/`request`/`ctx` nesnesi, `searchParams`) gelen adrese `fetch`/`axios`/`got`/`http`
+isteği (SSRF), istek girdisiyle `new Function`, satır içi `{__html: ...}` nesnesiyle verilen temizlenmemiş
+`dangerouslySetInnerHTML`, hiç middleware'i olmayan Express `delete/put/patch/post` route'ları, `@UseGuards` (veya
+`@Auth`/`@Roles`) olmayan NestJS yazma metotları ve `"use server"` dosyasında oturum kontrolü yapmayan
+`export async function` server action'ları. Son üçü global korumayı (NestJS `APP_GUARD`, Next.js `middleware.ts`,
+başka dosyadaki `app.use`) göremez; bu yüzden `medium` derecesindedir ve global koruma kullanıyorsanız
+`.security-ignore.yml` ile gerekçesiyle bastırılır. Kapsam dışı kalanlar: route'a verilen yetki dışı middleware
+(ör. `app.post(yol, rateLimit, h)`) korumalı sayılır; `app.route()`, parametreyle gelen `app`, ok fonksiyonu veya
+satır içi server action'lar ve değişkende tutulan CORS/`__html` nesneleri sınanmaz.
+`child_process`, `eval`, `vm`, açık yönlendirme ve doğrulanmadan çözülen JWT için `p/default` kuralları kullanılır;
+aynı satır iki kez raporlanmasın diye bunlar yerel kurallarda tekrarlanmaz. Kurallar yalnızca `.js/.jsx/.ts/.tsx`
+dosyalarına uygulanır, `package.json` olmayan (ör. Deno, `wwwroot`) kodda da çalışır. Supabase anahtarları Gitleaks'te,
+Edge Function JWT doğrulaması Supabase denetiminde kalır; Node kuralları bunlarla çakışmaz.
 
-`package.json` algılanır ama Node'a özel araç çalışmaz: kilit dosyaları OSV-Scanner, kod `p/default` kuralları ile taranır.
+Node projelerinde kilit dosyaları OSV-Scanner ile taranır.
 `deno.lock` içindeki npm paketleri de taranır ve SBOM'a eklenir; bulgular `deno.lock` konumuyla raporlanır.
 Gitleaks `rules/gitleaks.toml` ile çalışır: Supabase `sb_publishable_` anahtarı sır sayılmaz, `sb_secret_` sayılır.
 Eski biçim Supabase JWT'lerinde rol okunur: `anon` anahtarı `low`, `service_role` anahtarı `critical` olarak raporlanır.
@@ -55,9 +96,13 @@ Wildcard CORS da bulgu sayılmaz, çünkü Bearer token kullanan API'lerde tek b
 
 1. Bu klasörü GitHub'da **`security-toolkit`** adlı bir repo olarak yayınlayın. İçinde sır yok;
    **public** olması en kolayı. Private olacaksa projelerde `TOOLKIT_TOKEN` secret'ı gerekir.
-2. `.github/workflows/selftest.yml` ilk push'ta testleri, `docker-publish.yml` imajı GHCR'ye yayınlar.
-3. Kararlı bir sürüm etiketi koyun: `git tag v2.0.3 && git push --tags` (projelerde `@v2.0.3` kullanın).
-   Şablon varsayılan olarak `v2.0.3` kullanır; bu etiket yoksa projelerde tarama başlamaz.
+2. `.github/workflows/selftest.yml` ilk push'ta testleri, `docker-publish.yml` imajı GHCR'ye yayınlar. Yayın önce
+   testleri ve self-scan'i çalıştırır, sonra imajı tarar, imzalar ve attestation ekler (bkz. [İmajı doğrulama](#imajı-doğrulama)).
+3. Kararlı bir sürüm etiketi koyun: `git tag v2.6.0 && git push --tags` (projelerde `@v2.6.0` kullanın).
+   Şablon varsayılan olarak `v2.6.0` kullanır; bu etiket yoksa projelerde tarama başlamaz.
+   Yeni sürüm hazırlarken `copier.yml`, `examples/security.yml` ve `security-scan.yml` ile `deep-scan.yml` içindeki
+   `toolkit-ref` varsayılanı birlikte yeni etikete çekilir; ayrışırlarsa birim testleri kırılır. Etiketi bu commit'ten
+   atın: aradaki sürede `@main` ile toolkit-ref vermeden çağrılan deep-scan eski etiketin hash'siz kilidini kuramaz.
 
 ## Bir projeye eklemek
 
@@ -80,6 +125,13 @@ copier recopy -a .security-toolkit-answers.yml --defaults --overwrite
 `copier update` kullanmayın: taşınan sürüm etiketinde eski ve yeni sürümü ayırt edemez, hata vermeden
 hiçbir şey değiştirmez.
 
+**v2.1.0'da davranış değişiklikleri:** `toolkit-ref` verilmeyen çağrılarda betikler artık `main`'den değil, workflow'un
+ait olduğu sürüm etiketinden alınır. Dal adı verilirse iş özetinde uyarı çıkar, tarama sürer. pre-commit'teki gitleaks
+CI'daki sürüme (`v8.30.1`) çekildi. Python araçları geçişli bağımlılıklarıyla birlikte hash'li kilit dosyasından
+(`--require-hashes`) kurulur; özeti tutmayan paket kurulmaz. Docker imajı root olmayan kullanıcıyla çalışır: Linux'ta
+`docker run`'a `--user "$(id -u):$(id -g)"` ekleyin. `--with-dotnet` ve `:dotnet` imajı .NET SDK'yı LTS kanalından değil
+sabit sürümden (10.0.405, SHA-512 doğrulamalı) kurar. deep-scan'in Flutter derlemesi sabit sürümle yapılır.
+
 **v2.0.3'te davranış değişiklikleri:** Tarama, projeyi job token'ını diske yazmadan alır. Temiz biten araç SARIF'te boş
 run alır, böylece düzeltilen bulguların Security sekmesindeki uyarıları kapanır. pre-commit artık büyük/küçük harften
 bağımsız olarak `*.env`, `.envrc`, `*.key`, SSH özel anahtarları ve `service-account*.json` dosyalarını da engeller; bu
@@ -98,7 +150,7 @@ workflow'uyla birlikte kullanmak çalışmaz. v2.0.1'de Dependabot'a 7 günlük 
 `v2` şablonuyla üretilen projelerin PR'ı bu bulgu yüzünden başarısız olur, güncelleyin.
 
 ```bash
-copier recopy -a .security-toolkit-answers.yml --defaults --overwrite -d toolkit_ref=v2.0.3
+copier recopy -a .security-toolkit-answers.yml --defaults --overwrite -d toolkit_ref=v2.6.0
 ```
 
 **Elle:** `examples/security.yml` dosyasını projenin `.github/workflows/` klasörüne kopyalayın,
@@ -108,17 +160,17 @@ copier recopy -a .security-toolkit-answers.yml --defaults --overwrite -d toolkit
 
 Her proje taramada toolkit'teki kodu çalıştırır; bu yüzden şablon şunları uygular:
 
-- **Sürüm sabitleme:** `toolkit_ref` dal adı kabul etmez. `v2.0.3` gibi bir etiket veya daha sıkı
+- **Sürüm sabitleme:** `toolkit_ref` dal adı kabul etmez. `v2.6.0` gibi bir etiket veya daha sıkı
   sabitleme için tam commit SHA'sı girin. Elle kurulumda `uses: ...@` ve `toolkit-ref` aynı olmalı;
-  `toolkit-ref` verilmezse betikler `main`'den gelir.
+  `toolkit-ref` verilmezse workflow'un ait olduğu sürümdeki varsayılan etiket kullanılır; dal adı verilirse uyarı çıkar.
 - **Yalnızca gereken secret'lar:** `secrets: inherit` kullanılmaz, her secret açıkça aktarılır.
 - **Sır tarayıcı:** Betterleaks kararlı v2 yayımlanana kadar (şu an `v2.0.0-rc.6`) Gitleaks'te kalınır; RC sürüm kurulmaz.
-- **Araç bütünlüğü:** Gitleaks, OSV-Scanner ve Trivy `scripts/tool-checksums.txt` içindeki sürümle kurulur, SHA-256
+- **Araç bütünlüğü:** Gitleaks, OSV-Scanner, Trivy ve actionlint `scripts/tool-checksums.txt` içindeki sürümle kurulur, SHA-256
   özeti tutmayan dosya kurulmaz. Yükseltmek için sürüm notlarını okuyup
-  `bash scripts/update-tool-checksums.sh <gitleaks> <osv-scanner> <trivy>` çalıştırın. Aksiyonlar commit SHA'sıyla,
+  `bash scripts/update-tool-checksums.sh <gitleaks> <osv-scanner> <trivy> <dotnet-sdk> <actionlint>` çalıştırın. Aksiyonlar commit SHA'sıyla,
   taban imaj, ZAP ve MobSF digest ile sabittir. Dependabot aksiyonları ve Dockerfile'ı günceller; ZAP digest'ini ve
-  checksum dosyasını güncellemez. `dotnet-install.sh` ile Python araçlarının paketleri özetle doğrulanmaz, Python araçları
-  yalnızca sürümle sabittir.
+  checksum dosyasını güncellemez. Python araçları (Bandit, pip-audit, Semgrep, zizmor) hash'li
+  `scripts/requirements-tools.txt` kilidinden kurulur.
 
 ### Public projelerde raporlar
 
@@ -178,11 +230,43 @@ kontrolünü de kapatır. Ağsız ortamlarda `--allow-incomplete` eksikliği ba�
 ## Docker
 
 ```bash
-docker run --rm -v "$PWD:/src" ghcr.io/OWNER/security-toolkit:latest --fail-on high
-docker run --rm -v "$PWD:/src" ghcr.io/OWNER/security-toolkit:dotnet          # C# projeleri
+docker run --rm -v "$PWD:/src" --user "$(id -u):$(id -g)" ghcr.io/OWNER/security-toolkit:latest --fail-on high
+docker run --rm -v "$PWD:/src" --user "$(id -u):$(id -g)" ghcr.io/OWNER/security-toolkit:dotnet   # C# projeleri
 ```
 
+İmaj root olarak çalışmaz (tarama projenin kodunu çalıştırabilir). Linux'ta raporların bağlanan klasöre yazılabilmesi
+için `--user` verin; Docker Desktop'ta (Windows/macOS) gerekmez. Eski sürümün root olarak oluşturduğu
+`security-reports` klasörü yazılamıyorsa silin.
+
 Windows'ta: `docker\scan.ps1 -Path C:\Projeler\DurusMerkezi`
+
+### İmajı doğrulama
+
+`docker-publish.yml` yalnızca `main` ve `v*` etiketlerinden yayın yapar ve şu sırayı izler: birim/sözleşme testleri ve
+self-scan (`selftest.yml`), duman testi, imajın etiketsiz (digest olarak) yüklenmesi, yüklenen digest'in Trivy
+taraması (düzeltmesi yayınlanmış high/critical açık varsa durur), Cosign ile anahtarsız imza (Sigstore, GitHub OIDC),
+SLSA build provenance ve CycloneDX SBOM attestation'ı, bunların doğrulanması. `latest`, sürüm ve `sha-*` etiketleri
+ancak bunların hepsi geçerse bu digest'e taşınır; bir adım kırılırsa etiketler önceki imajda kalır.
+
+```bash
+IMAGE=ghcr.io/owner/security-toolkit:latest   # GHCR yolu küçük harf
+REPO=Owner/security-toolkit                   # GitHub'daki yazımıyla (büyük/küçük harf önemli)
+cosign verify "$IMAGE" \
+  --certificate-identity-regexp "^https://github\.com/$REPO/\.github/workflows/docker-publish\.yml@refs/(heads/main|tags/v.+)\$" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+gh attestation verify "oci://$IMAGE" --repo "$REPO" --signer-workflow "$REPO/.github/workflows/docker-publish.yml"
+gh attestation verify "oci://$IMAGE" --repo "$REPO" --signer-workflow "$REPO/.github/workflows/docker-publish.yml" \
+  --predicate-type https://cyclonedx.org/bom
+```
+
+Yayın job'u bunların eşdeğerini, kimliği tam ref ile ve digest üzerinden, etiketlemeden önce çalıştırır. Doğrulamayı
+imzanın ait olduğu digest'e sabitlemek için imajı `ghcr.io/owner/security-toolkit@sha256:...` ile çekin. İmzalar
+cosign v3'ün yeni bundle biçimindedir; eski cosign sürümleri doğrulayamayabilir. Regex her `v*` etiketini kabul
+ettiği için toolkit reposunda `v*` etiketlerini bir ruleset ile koruyun.
+
+Anahtarsız imza, repo ve workflow adını herkese açık Sigstore şeffaflık kaydına (Rekor) yazar. GitHub attestation'ları
+private repolarda yalnızca GitHub Enterprise Cloud'da çalışır; toolkit'i private ve Enterprise'sız yayınlıyorsanız
+yayın attestation adımında durur ve etiketler taşınmaz.
 
 ## Windows'ta Docker'sız kullanım
 
@@ -212,7 +296,7 @@ Projenin kökünde `.security-ignore.yml`:
 bulguyu bastırmaz; bunlar, süresi dolan kayıtlar ve 30 gün içinde dolacaklar `summary.md` içinde listelenir. Semgrep'te
 yalnızca kural adı (`fastapi-debug-enabled`) yeterlidir. `path` verilirse açığın bulunduğu tüm konumlar eşleşmelidir.
 
-Satır içi: `# nosec B105`, `# nosemgrep`, `# gitleaks:allow`.
+Satır içi: `# nosec B105`, `# nosemgrep`, `# gitleaks:allow`, `# zizmor: ignore[<denetim>]`.
 
 ## Derin tarama (staging)
 
@@ -321,7 +405,20 @@ sohbete yazmayın; `~/.config/security-toolkit/staging-users.env` dosyasına koy
 python -m unittest discover tests -v
 PYTHONUTF8=1 semgrep --test --metrics=off --config rules/semgrep tests/semgrep  # Windows'ta PYTHONUTF8 olmadan kod sayfası hatası verir
 python tests/contract.py     # install-tools.sh gerekir: gerçek araç çıktılarını sınar
-python tests/e2e_authz.py    # pip install -r scripts/requirements-deep.txt gerekir
+python tests/e2e_authz.py    # pip install --require-hashes --only-binary=:all: -r scripts/requirements-deep.txt gerekir
 shellcheck scripts/*.sh docker/*.sh
-actionlint
+~/.security-tools/bin/actionlint   # selftest de çalıştırır; install-tools.sh kurar
+bash scripts/scan.sh --path . --fail-on high   # self-scan; kabul edilen bulgular kökteki .security-ignore.yml'de
 ```
+
+Python araç sürümleri `scripts/requirements-*.in` dosyalarındadır. Sürümü orada değiştirip hash'li kilit dosyalarını
+yeniden üretin (`uv` gerekir; yalnızca bu adım için): `bash scripts/update-python-locks.sh` (geçişli bağımlılıkları
+da yükseltmek için `--upgrade`). Kilit `.in` ile ayrışırsa birim testleri kırılır; Dependabot'un `.in` güncellediği
+PR'larda kilidi bu betikle yenileyip aynı PR'a ekleyin.
+
+`scripts/summarize.py` raporları birleştirir. Araç ayrıştırıcıları `scripts/parsers/<arac>.py` içindedir, bastırma
+`scripts/ignores.py`, SARIF ve Markdown `scripts/reporting.py` içinde üretilir. Yeni araç için
+`parsers/<arac>.py` yazın (`parse_<arac>` ve `SPEC`), `tests/fixtures/` altına gerçek bir rapor koyun ve
+`parsers/__init__.py`'deki `REGISTRY`'ye bir satır ekleyin. `tests/test_golden.py` çıktıları bayt düzeyinde
+karşılaştırır. Bilerek değişen bir çıktıyı `UPDATE_GOLDEN=1 python -m unittest discover tests -p test_golden.py`
+ile yenileyin ve farkı `tests/golden/` altında gözden geçirin.

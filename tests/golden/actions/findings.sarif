@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "actionlint",
+          "rules": [
+            {
+              "id": "job-needs",
+              "shortDescription": {
+                "text": "job \"build\" needs job \"lint\" which does not exist in this workflow"
+              },
+              "helpUri": "https://github.com/rhysd/actionlint/blob/main/docs/checks.md",
+              "properties": {
+                "security-severity": "2.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "expression",
+              "shortDescription": {
+                "text": "property \"missing\" is not defined in object type {}"
+              },
+              "helpUri": "https://github.com/rhysd/actionlint/blob/main/docs/checks.md",
+              "properties": {
+                "security-severity": "2.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "job-needs",
+          "level": "note",
+          "message": {
+            "text": "job \"build\" needs job \"lint\" which does not exist in this workflow"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".github/workflows/ci.yml"
+                },
+                "region": {
+                  "startLine": 5
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "d897a243301d04f8c51bb7f27d4e82e2"
+          }
+        },
+        {
+          "ruleId": "expression",
+          "level": "note",
+          "message": {
+            "text": "property \"missing\" is not defined in object type {}"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".github/workflows/ci.yml"
+                },
+                "region": {
+                  "startLine": 14
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "49618dbd48589cf66af9cbd79d1aeec0"
+          }
+        }
+      ]
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "semgrep",
+          "rules": [
+            {
+              "id": "yaml.github-actions.security.run-shell-injection.run-shell-injection",
+              "shortDescription": {
+                "text": "kabuk enjeksiyonu"
+              },
+              "properties": {
+                "security-severity": "8.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "yaml.github-actions.security.run-shell-injection.run-shell-injection",
+          "level": "error",
+          "message": {
+            "text": "kabuk enjeksiyonu"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".github/workflows/ci.yml"
+                },
+                "region": {
+                  "startLine": 15
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "77763b46f203d3f25fbf8b7f93d9f3fb"
+          }
+        }
+      ]
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "zizmor",
+          "rules": [
+            {
+              "id": "artipacked",
+              "shortDescription": {
+                "text": "credential persistence through GitHub Actions artifacts (does not set persist-credentials: false)"
+              },
+              "helpUri": "https://docs.zizmor.sh/audits/#artipacked",
+              "properties": {
+                "security-severity": "2.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "template-injection",
+              "shortDescription": {
+                "text": "code injection via template expansion (may expand into attacker-controllable code)"
+              },
+              "helpUri": "https://docs.zizmor.sh/audits/#template-injection",
+              "properties": {
+                "security-severity": "8.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "unpinned-uses",
+              "shortDescription": {
+                "text": "unpinned action reference (action is not pinned to a hash (required by blanket policy))"
+              },
+              "helpUri": "https://docs.zizmor.sh/audits/#unpinned-uses",
+              "properties": {
+                "security-severity": "8.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "artipacked",
+          "level": "note",
+          "message": {
+            "text": "credential persistence through GitHub Actions artifacts (does not set persist-credentials: false)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".github/workflows/ci.yml"
+                },
+                "region": {
+                  "startLine": 9
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "d2e5f3a20ff453f8570e76af7c4a4b1a"
+          }
+        },
+        {
+          "ruleId": "template-injection",
+          "level": "error",
+          "message": {
+            "text": "code injection via template expansion (may expand into attacker-controllable code)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".github/workflows/ci.yml"
+                },
+                "region": {
+                  "startLine": 13
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "1c73d2cb8e25b6c811a5df9b25e79f35"
+          }
+        },
+        {
+          "ruleId": "unpinned-uses",
+          "level": "error",
+          "message": {
+            "text": "unpinned action reference (action is not pinned to a hash (required by blanket policy))"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".github/workflows/ci.yml"
+                },
+                "region": {
+                  "startLine": 9
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "securityToolkit/v1": "e2d026be570a02020f38edeb355e0f35"
+          }
+        }
+      ]
+    }
+  ]
+}

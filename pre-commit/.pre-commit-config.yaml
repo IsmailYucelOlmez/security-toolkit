@@ -12,7 +12,7 @@ minimum_pre_commit_version: "3.2.0"
 repos:
   # Sızdırılmış sırlar (API anahtarı, token, parola) — yalnızca commit'lenen değişikliklere bakar
   - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.30.0
+    rev: v8.30.1
     hooks:
       - id: gitleaks
 

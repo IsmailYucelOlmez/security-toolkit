@@ -1,0 +1,156 @@
+{
+  "generated_at": "2000-01-01T00:00:00+00:00",
+  "target": "<target>",
+  "stacks": [
+    "python",
+    "supabase",
+    "dotnet"
+  ],
+  "fail_on": "medium",
+  "failed": true,
+  "complete": false,
+  "baseline": false,
+  "counts": {
+    "critical": 1,
+    "high": 2,
+    "medium": 0,
+    "low": 0,
+    "info": 0
+  },
+  "tools": [
+    {
+      "tool": "osv",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "tool": "osv-deno",
+      "status": "ok",
+      "note": "1 npm paketi"
+    },
+    {
+      "tool": "pip-audit",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "tool": "dotnet",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "tool": "sbom",
+      "status": "error",
+      "note": "sbom.cdx.json: rapor biçimi tanınmadı"
+    },
+    {
+      "tool": "trivy",
+      "status": "missing",
+      "note": "trivy kurulu değil"
+    },
+    {
+      "tool": "bandit",
+      "status": "error",
+      "note": "rapor dosyası oluşmadı"
+    }
+  ],
+  "findings": [
+    {
+      "tool": "osv",
+      "rule_id": "vulnerable-dependency/form-data",
+      "severity": "high",
+      "title": "form-data 4.0.5: CVE-2",
+      "file": "C:/gecici/package-lock.json",
+      "line": null,
+      "package": "form-data",
+      "version": "4.0.5",
+      "fixed_version": "4.0.6",
+      "ids": [
+        "CVE-2",
+        "GHSA-a"
+      ],
+      "url": "https://osv.dev/vulnerability/GHSA-a",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        "C:/gecici/package-lock.json"
+      ],
+      "vulnerabilities": [
+        "CVE-2"
+      ],
+      "fingerprint": "6f38d48aef7377793c190f73bf1c971b",
+      "new": true
+    },
+    {
+      "tool": "dotnet",
+      "rule_id": "vulnerable-dependency/system-data-sqlclient",
+      "severity": "high",
+      "title": "System.Data.SqlClient 4.8.5: bilinen açık",
+      "file": "/src/desktop/Desktop.csproj",
+      "line": null,
+      "package": "System.Data.SqlClient",
+      "version": "4.8.5",
+      "fixed_version": "",
+      "ids": [
+        "GHSA-98g6-xh36-x2p7"
+      ],
+      "url": "https://github.com/advisories/GHSA-98g6-xh36-x2p7",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        "/src/desktop/Desktop.csproj"
+      ],
+      "vulnerabilities": [
+        "GHSA-98g6-xh36-x2p7"
+      ],
+      "fingerprint": "db80f4ef5f221d1567dbf7cfa24a779e",
+      "new": true
+    },
+    {
+      "tool": "dotnet",
+      "rule_id": "vulnerable-dependency/system-text-json",
+      "severity": "critical",
+      "title": "System.Text.Json 8.0.0: bilinen açık (dolaylı bağımlılık)",
+      "file": "/src/desktop/Desktop.csproj",
+      "line": null,
+      "package": "System.Text.Json",
+      "version": "8.0.0",
+      "fixed_version": "",
+      "ids": [
+        "GHSA-hh2w-p6rv-4g7w"
+      ],
+      "url": "https://github.com/advisories/GHSA-hh2w-p6rv-4g7w",
+      "detail": "",
+      "also_found_by": [],
+      "locations": [
+        "/src/desktop/Desktop.csproj"
+      ],
+      "vulnerabilities": [
+        "GHSA-hh2w-p6rv-4g7w"
+      ],
+      "fingerprint": "c3960ee47d5f3cd9c3f6737f102d306f",
+      "new": true
+    }
+  ],
+  "ignored": [],
+  "unresolved_osv": [
+    {
+      "tool": "osv",
+      "rule_id": "CVE-3",
+      "severity": "high",
+      "title": "python-multipart 0.0.9: CVE-3",
+      "file": "requirements.txt",
+      "line": null,
+      "package": "python-multipart",
+      "version": "0.0.9",
+      "fixed_version": "",
+      "ids": [
+        "CVE-3",
+        "GHSA-b"
+      ],
+      "url": "https://osv.dev/vulnerability/GHSA-b",
+      "detail": ""
+    }
+  ],
+  "suppression_issues": []
+}

@@ -3,7 +3,10 @@
 #
 #   docker build -f docker/Dockerfile -t security-toolkit .
 #   docker build -f docker/Dockerfile --build-arg WITH_DOTNET=true -t security-toolkit:dotnet .
-#   docker run --rm -v "$PWD:/src" security-toolkit [--fail-on high] [--skip trivy]
+#   docker run --rm -v "$PWD:/src" --user "$(id -u):$(id -g)" security-toolkit [--fail-on high] [--skip trivy]
+#
+# Tarama, projenin kodunu çalıştırabilir (pip-audit paket derler); bu yüzden imaj root olarak çalışmaz.
+# Linux'ta --user, raporların bağlanan klasöre yazılabilmesi için gerekir.
 FROM python:3.12-slim-bookworm@sha256:e697c81897302a4c4333bade000d98038fbb21eb064f8ee1fd42d02ebcd9d337
 
 ARG WITH_DOTNET=false
@@ -12,7 +15,10 @@ ENV SECURITY_TOOLS_DIR=/opt/security-tools \
     PATH=/opt/security-tools/bin:$PATH \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     DOTNET_CLI_TELEMETRY_OPTOUT=1 \
-    DOTNET_NOLOGO=1
+    DOTNET_NOLOGO=1 \
+    # --user ile verilen UID'nin passwd kaydı yoktur; araçların önbellek ve ayarları yazılabilir bir yerde olmalı
+    HOME=/tmp \
+    TRIVY_CACHE_DIR=/opt/security-tools/trivy-cache
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
@@ -30,11 +36,16 @@ COPY docker/entrypoint.sh /opt/security-toolkit/docker/entrypoint.sh
 
 RUN extra=(); [ "$WITH_DOTNET" = "true" ] && extra+=(--with-dotnet); \
     bash /opt/security-toolkit/scripts/install-tools.sh "${extra[@]}" \
- && gitleaks version && osv-scanner --version && trivy --version && bandit --version && semgrep --version \
+ && gitleaks version && osv-scanner --version && trivy --version && bandit --version && semgrep --version && zizmor --version && actionlint -version \
  && chmod +x /opt/security-toolkit/scripts/*.sh /opt/security-toolkit/docker/entrypoint.sh
 
 # Trivy kural paketini imaja göm: çevrimdışı ortamlarda da yapılandırma taraması çalışsın (başarısızlık kritik değil)
-RUN trivy config --quiet --format json /opt/security-toolkit/rules >/dev/null || echo "trivy kural paketi önceden indirilemedi"
+RUN trivy config --quiet --format json /opt/security-toolkit/rules >/dev/null || echo "trivy kural paketi önceden indirilemedi"; \
+    # Her UID önbelleği güncelleyebilsin (kapsayıcı içinde, geçici)
+    mkdir -p "$TRIVY_CACHE_DIR" && chmod -R a+rwX "$TRIVY_CACHE_DIR" \
+ && useradd --uid 10001 --no-create-home --home-dir /tmp --shell /usr/sbin/nologin scanner
+
+USER 10001
 
 WORKDIR /src
 ENTRYPOINT ["/opt/security-toolkit/docker/entrypoint.sh"]
