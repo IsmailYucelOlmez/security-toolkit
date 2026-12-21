@@ -1,2 +1,2 @@
 # Strix ajanı (deep-scan, yalnızca elle tetiklenen iş); sürüm sandbox imajını da sabitler. Dependabot günceller.
-strix-agent==1.7.0
+strix-agent==1.8.0
