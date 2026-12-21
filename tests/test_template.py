@@ -29,6 +29,17 @@ class CheckoutCredentialsTest(unittest.TestCase):
                 self.assertIn("persist-credentials: false", step, f"{name}:{i + 1}")
 
 
+class DeepScanConcurrencyTest(unittest.TestCase):
+    def test_deep_scans_queue_instead_of_running_in_parallel(self):
+        # İki derin tarama aynı staging'e aynı anda saldırı trafiği göndermemeli; çalışan tarama da yarıda kesilmemeli
+        template = read("template", "project", ".github", "workflows",
+                        "{% if deep_scan %}security-deep.yml{% endif %}.jinja")
+        block = re.search(r"^concurrency:\n((?:\s+.*\n)+)", template, re.M)
+        self.assertIsNotNone(block, "concurrency tanımlı olmalı")
+        self.assertRegex(block.group(1), r"group: security-deep\n")
+        self.assertIn("cancel-in-progress: false", block.group(1))
+
+
 class ForbiddenFilesTest(unittest.TestCase):
     BLOCKED = (".env", "api/.env", ".env.local", ".env.production", ".ENV", "prod.env", "deploy/Staging.env", ".envrc",
                "id_rsa", ".ssh/id_ed25519", "id_ecdsa", "server.key", "cert.PEM", "app.p12", "release.keystore",

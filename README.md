@@ -8,7 +8,7 @@ projelerini algılar, uygun araçları çalıştırır, sonuçları tek rapora t
 | **pre-commit** | Her commit | Sır sızıntısı, `.env`/anahtar dosyaları, Python SAST (hızlı) |
 | **security-scan** workflow | Her PR / push / haftalık | Sırlar, bağımlılık açıkları, SAST, altyapı yapılandırması |
 | **deep-scan** workflow | Haftalık / sürüm öncesi | Staging'e karşı Schemathesis, ZAP, Strix, MobSF |
-| **Docker imajı** | CI olmayan ortamlar | Aynı taramayı tek komutla (fabrika ağı, Windows makineler) |
+| **Docker imajı** | CI olmayan ortamlar | Aynı taramayı tek komutla (fabrika ağı, Windows makineler; ağsızsa bkz. [Docker](#docker)) |
 | **security-review** skill | İstendiğinde | Bulguları doğrular, araçların kaçırdıklarını arar, düzeltir |
 
 ## Hangi araç neyi tarar
@@ -237,6 +237,13 @@ docker run --rm -v "$PWD:/src" --user "$(id -u):$(id -g)" ghcr.io/OWNER/security
 İmaj root olarak çalışmaz (tarama projenin kodunu çalıştırabilir). Linux'ta raporların bağlanan klasöre yazılabilmesi
 için `--user` verin; Docker Desktop'ta (Windows/macOS) gerekmez. Eski sürümün root olarak oluşturduğu
 `security-reports` klasörü yazılamıyorsa silin.
+
+**Ağsız ortamlar:** İmaj yalnızca Trivy'nin yapılandırma kurallarını içerir; açık veritabanlarını içermez. Ağ yoksa
+Gitleaks, Bandit, Trivy yapılandırma taraması, zizmor, actionlint ve Supabase denetimi çalışır; OSV-Scanner, pip-audit,
+`dotnet list package --vulnerable`, `--image` ile imaj taraması ve Semgrep `p/default` çalışamaz (Semgrep yalnızca
+yerel kurallarla kalır). Bu durumda tarama `3` döner: bağımlılık açıkları taranmamıştır. Bunu bilerek kabul ediyorsanız
+`--allow-incomplete` verin; eksik araçlar raporda yine listelenir. Bağımlılık taraması için taramayı ağa erişen bir
+makinede veya CI'da çalıştırın.
 
 Windows'ta: `docker\scan.ps1 -Path C:\Projeler\DurusMerkezi`
 

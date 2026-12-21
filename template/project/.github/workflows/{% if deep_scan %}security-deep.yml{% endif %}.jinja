@@ -12,6 +12,11 @@ on:
         type: boolean
         default: false
 
+# Aynı staging'e iki tarama aynı anda gitmesin; yeni tarama sıraya girer, çalışan yarıda kesilmez
+concurrency:
+  group: security-deep
+  cancel-in-progress: false
+
 jobs:
   deep:
     uses: {{ github_owner }}/security-toolkit/.github/workflows/deep-scan.yml@{{ toolkit_ref }}
