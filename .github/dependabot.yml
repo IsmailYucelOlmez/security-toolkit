@@ -4,10 +4,18 @@ updates:
     directory: /scripts
     schedule: {interval: weekly}
     cooldown: {default-days: 7}
+    # Tek PR: kilitler update-python-locks.sh ile zaten birlikte yeniden üretiliyor
+    groups:
+      python-tools:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}
     cooldown: {default-days: 7}
+    # Tek PR: aynı SHA birden çok workflow'da geçiyor, ayrı PR'lar birbirine çakışıyordu
+    groups:
+      github-actions:
+        patterns: ["*"]
   - package-ecosystem: docker
     directory: /docker
     schedule: {interval: weekly}
