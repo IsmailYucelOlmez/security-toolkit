@@ -22,6 +22,9 @@ ENV SECURITY_TOOLS_DIR=/opt/security-tools \
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
+# Değeri her yayında değişir: aşağıdaki katman önbellekten gelirse apt-get upgrade çalışmaz, yeni düzeltmeler imaja girmez
+ARG APT_REFRESH=
+
 # hadolint ignore=DL3008
 RUN apt-get update \
  # Taban imaj digest'le sabit; sonradan çıkan Debian güvenlik düzeltmeleri yayın taramasını geçmek için alınır

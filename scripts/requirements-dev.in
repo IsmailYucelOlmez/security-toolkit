@@ -1,0 +1,2 @@
+# Yalnızca bu reponun testleri için; projelere ve imaja kurulmaz.
+coverage==7.18.0

@@ -80,7 +80,9 @@ jobs:
         with:
           context: .
           file: docker/Dockerfile
-          build-args: WITH_DOTNET=${{ matrix.variant.dotnet }}
+          build-args: |
+            WITH_DOTNET=${{ matrix.variant.dotnet }}
+            APT_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
           load: true
           tags: security-toolkit:smoke
           cache-from: type=gha,scope=${{ matrix.variant.name }}
@@ -102,7 +104,9 @@ jobs:
         with:
           context: .
           file: docker/Dockerfile
-          build-args: WITH_DOTNET=${{ matrix.variant.dotnet }}
+          build-args: |
+            WITH_DOTNET=${{ matrix.variant.dotnet }}
+            APT_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
           outputs: type=image,name=${{ steps.img.outputs.name }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.variant.name }}
@@ -200,3 +204,36 @@ jobs:
           IMAGE: ${{ steps.img.outputs.name }}
           DIGEST: ${{ steps.push.outputs.digest }}
           TAGS: ${{ steps.meta.outputs.tags }}
+
+  # Sürüm etiketinde, iki imaj da imzalanıp etiketlendikten sonra CHANGELOG bölümünden GitHub Release açar
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write   # yalnızca release oluşturmak için
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: GitHub Release aç
+        run: |
+          image="ghcr.io/${OWNER,,}/security-toolkit"
+          digest_of() { docker buildx imagetools inspect "$image:$1" --format '{{json .Manifest}}' | jq -r .digest; }
+          digest="$(digest_of "${TAG#v}")"
+          dotnet_digest="$(digest_of "${TAG#v}-dotnet")"
+          python3 scripts/release_notes.py "$TAG" --repo "$REPO" --digest "$digest" --dotnet-digest "$dotnet_digest" \
+            > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --repo "$REPO" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}

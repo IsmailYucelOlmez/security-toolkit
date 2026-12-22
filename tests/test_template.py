@@ -100,7 +100,7 @@ class ToolVersionDriftTest(unittest.TestCase):
 
 
 class PythonLockTest(unittest.TestCase):
-    LOCKS = ("requirements-tools", "requirements-deep", "requirements-strix")
+    LOCKS = ("requirements-tools", "requirements-deep", "requirements-strix", "requirements-dev")
 
     def test_every_locked_package_has_a_hash(self):
         for name in self.LOCKS:
@@ -155,7 +155,7 @@ class ReleaseGateTest(unittest.TestCase):
     def setUp(self):
         self.workflow = read(".github", "workflows", "docker-publish.yml")
         self.top, self.jobs = self.workflow.split("\njobs:\n", 1)
-        self.build = self.jobs.split("\n  build:\n", 1)[1]
+        self.build, self.release = self.jobs.split("\n  build:\n", 1)[1].split("\n  release:\n", 1)
         self.steps = {m.group(1): m.start() for m in re.finditer(r"(?m)^      - name: (.+)$", self.build)}
 
     def step(self, name):
@@ -218,6 +218,25 @@ class ReleaseGateTest(unittest.TestCase):
         self.assertIn("docker-publish.yml@$GITHUB_REF", verify)
         self.assertEqual(verify.count('--signer-workflow "$REPO/.github/workflows/docker-publish.yml"'), 2)
         self.assertIn("--predicate-type https://cyclonedx.org/bom", verify)
+
+    def test_debian_updates_do_not_come_from_the_layer_cache(self):
+        # Önbellekten gelen apt katmanı yeni güvenlik düzeltmelerini almaz, imaj taraması da yayını durdurur
+        dockerfile = read("docker", "Dockerfile")
+        self.assertLess(dockerfile.index("ARG APT_REFRESH"), dockerfile.index("RUN apt-get update"))
+        for step in ("Derle", "Digest olarak yükle"):   # ikisi aynı değeri kullanmazsa sınanan ve yüklenen imaj ayrışır
+            self.assertIn("APT_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}", self.step(step), step)
+
+    def test_release_is_created_only_for_tags_after_the_image_is_published(self):
+        self.assertRegex(self.release, r"(?m)^    needs: build$")
+        self.assertIn("if: startsWith(github.ref, 'refs/tags/v')", self.release)
+        self.assertIn("scripts/release_notes.py", self.release)
+        self.assertIn("--verify-tag", self.release)
+
+    def test_repo_write_permission_is_scoped_to_the_release_job(self):
+        self.assertEqual(self.workflow.count("contents: write"), 1)
+        self.assertIn("contents: write", self.release)
+        self.assertNotIn("id-token", self.release)
+        self.assertNotIn("packages: write", self.release)
 
     def test_readme_verifies_the_same_signer(self):
         readme = read("README.md")

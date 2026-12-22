@@ -1,0 +1,10 @@
+[run]
+branch = true
+# Testler betikleri çoğunlukla ayrı süreçte çalıştırır (summarize.py, scan.sh → python); onlar da sayılmalı
+patch = subprocess
+parallel = true
+source = scripts
+
+[report]
+show_missing = true
+skip_covered = true

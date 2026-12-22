@@ -103,6 +103,8 @@ Wildcard CORS da bulgu sayılmaz, çünkü Bearer token kullanan API'lerde tek b
    Yeni sürüm hazırlarken `copier.yml`, `examples/security.yml` ve `security-scan.yml` ile `deep-scan.yml` içindeki
    `toolkit-ref` varsayılanı birlikte yeni etikete çekilir; ayrışırlarsa birim testleri kırılır. Etiketi bu commit'ten
    atın: aradaki sürede `@main` ile toolkit-ref vermeden çağrılan deep-scan eski etiketin hash'siz kilidini kuramaz.
+   `CHANGELOG.md`'ye aynı commit'te `## [vX.Y.Z] - YYYY-AA-GG` bölümünü ekleyin; eksikse birim testi kırılır.
+   Etiket push'landığında `docker-publish.yml` imajı yayınlar ve bu bölümden GitHub Release açar.
 
 ## Bir projeye eklemek
 
@@ -125,28 +127,7 @@ copier recopy -a .security-toolkit-answers.yml --defaults --overwrite
 `copier update` kullanmayın: taşınan sürüm etiketinde eski ve yeni sürümü ayırt edemez, hata vermeden
 hiçbir şey değiştirmez.
 
-**v2.6.2'de davranış değişiklikleri:** `scan.sh`'e değeri verilmeyen seçenek (`--path` gibi) veya geçersiz `--fail-on`
-artık tarama başlamadan `2` (kullanım hatası) döner; önceki sürümler değersiz seçenekte `1` dönüyordu ve bu "eşik üstü
-bulgu var" ile karışıyordu. Şablondaki derin tarama aynı anda tek çalışır, yeni tetikleme sıraya girer.
-
-**v2.1.0'da davranış değişiklikleri:** `toolkit-ref` verilmeyen çağrılarda betikler artık `main`'den değil, workflow'un
-ait olduğu sürüm etiketinden alınır. Dal adı verilirse iş özetinde uyarı çıkar, tarama sürer. pre-commit'teki gitleaks
-CI'daki sürüme (`v8.30.1`) çekildi. Python araçları geçişli bağımlılıklarıyla birlikte hash'li kilit dosyasından
-(`--require-hashes`) kurulur; özeti tutmayan paket kurulmaz. Docker imajı root olmayan kullanıcıyla çalışır: Linux'ta
-`docker run`'a `--user "$(id -u):$(id -g)"` ekleyin. `--with-dotnet` ve `:dotnet` imajı .NET SDK'yı LTS kanalından değil
-sabit sürümden (10.0.405, SHA-512 doğrulamalı) kurar. deep-scan'in Flutter derlemesi sabit sürümle yapılır.
-
-**v2.0.3'te davranış değişiklikleri:** Tarama, projeyi job token'ını diske yazmadan alır. Temiz biten araç SARIF'te boş
-run alır, böylece düzeltilen bulguların Security sekmesindeki uyarıları kapanır. pre-commit artık büyük/küçük harften
-bağımsız olarak `*.env`, `.envrc`, `*.key`, SSH özel anahtarları ve `service-account*.json` dosyalarını da engeller; bu
-dosyaları bilerek commit'leyen projelerde commit'ler durur. Dependabot toolkit sürümünü tek başına yükseltmez, toolkit
-`copier recopy` ile güncellenir.
-
-**v2.0.2'de davranış değişiklikleri:** `supabase/` klasörü olan projelerde yeni Supabase denetimi çalışır ve RLS bulguları eşiği aşabilir. Eski biçim Supabase `anon` JWT'si artık `critical` değil `low` raporlanır. `deno.lock` taranır.
-
-**v2.0.1'de davranış değişiklikleri:** Eksik tarama artık `3` ile başarısız olur (bkz. Çıkış kodları). `.security-ignore.yml`
-kayıtlarında `reason` ve `expires` zorunludur; eksik kayıtlar bulguyu bastırmaz. PR'da eşik yalnızca yeni bulgulara uygulanır.
-Strix'in doğrulanmış bulgusu işi başarısız yapar. `GITLEAKS_VERSION` gibi sürüm değişkenleri kaldırıldı.
+Güncellemeden önce [CHANGELOG.md](CHANGELOG.md) içindeki **Davranış değişiklikleri** bölümlerine bakın.
 
 **Eski sürümlerden geçiş:** v2'de DefectDojo girdileri kaldırıldı, deep-scan'e ikinci kullanıcı eklendi.
 Cevap dosyası eski etiketi korur, bu yüzden geçişte etiketi açıkça verin. Yeni şablonu `v1`
@@ -417,6 +398,7 @@ sohbete yazmayın; `~/.config/security-toolkit/staging-users.env` dosyasına koy
 
 ```bash
 python -m unittest discover tests -v
+coverage run -m unittest discover tests && coverage combine && coverage report   # pip install --require-hashes --only-binary=:all: -r scripts/requirements-dev.txt gerekir
 PYTHONUTF8=1 semgrep --test --metrics=off --config rules/semgrep tests/semgrep  # Windows'ta PYTHONUTF8 olmadan kod sayfası hatası verir
 python tests/contract.py     # install-tools.sh gerekir: gerçek araç çıktılarını sınar
 python tests/e2e_authz.py    # pip install --require-hashes --only-binary=:all: -r scripts/requirements-deep.txt gerekir

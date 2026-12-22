@@ -73,8 +73,13 @@ jobs:
         run: diff -u pre-commit/.pre-commit-config.yaml template/project/.pre-commit-config.yaml
       - name: Şablondaki yetki matrisi güncel mi
         run: diff -u examples/authz/test_authz_matrix.py "template/project/{% if authz_matrix %}tests{% endif %}/test_authz_matrix.py"
+      # Kapsam yalnızca raporlanır; testlerin başlattığı Python süreçleri de sayılır (.coveragerc)
       - name: Birim testleri
-        run: python -m unittest discover tests -v
+        run: |
+          pip install -q --require-hashes --only-binary=:all: -r scripts/requirements-dev.txt
+          coverage run -m unittest discover tests -v
+          coverage combine -q
+          { echo "### Test kapsamı"; coverage report --format=markdown; } >> "$GITHUB_STEP_SUMMARY"
       - name: Uçtan uca yetki testi
         run: |
           pip install -q --require-hashes --only-binary=:all: -r scripts/requirements-deep.txt
