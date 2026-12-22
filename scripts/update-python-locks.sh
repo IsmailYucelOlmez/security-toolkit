@@ -18,7 +18,7 @@ esac
 command -v uv >/dev/null || { echo "uv bulunamadı: https://docs.astral.sh/uv/" >&2; exit 1; }
 
 dir="$(cd "$(dirname "$0")" && pwd)"
-for name in requirements-tools requirements-deep requirements-strix; do
+for name in requirements-tools requirements-deep requirements-strix requirements-dev; do
   # Linux (CI, Docker), macOS ve Windows (Git Bash) için tek kilit; en düşük desteklenen Python 3.12
   uv pip compile --quiet --universal --python-version 3.12 --generate-hashes \
     --custom-compile-command "scripts/update-python-locks.sh" ${extra[@]+"${extra[@]}"} \
