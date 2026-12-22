@@ -8,7 +8,7 @@ projelerini algılar, uygun araçları çalıştırır, sonuçları tek rapora t
 | **pre-commit** | Her commit | Sır sızıntısı, `.env`/anahtar dosyaları, Python SAST (hızlı) |
 | **security-scan** workflow | Her PR / push / haftalık | Sırlar, bağımlılık açıkları, SAST, altyapı yapılandırması |
 | **deep-scan** workflow | Haftalık / sürüm öncesi | Staging'e karşı Schemathesis, ZAP, Strix, MobSF |
-| **Docker imajı** | CI olmayan ortamlar | Aynı taramayı tek komutla (fabrika ağı, Windows makineler) |
+| **Docker imajı** | CI olmayan ortamlar | Aynı taramayı tek komutla (fabrika ağı, Windows makineler; ağsızsa bkz. [Docker](#docker)) |
 | **security-review** skill | İstendiğinde | Bulguları doğrular, araçların kaçırdıklarını arar, düzeltir |
 
 ## Hangi araç neyi tarar
@@ -98,8 +98,8 @@ Wildcard CORS da bulgu sayılmaz, çünkü Bearer token kullanan API'lerde tek b
    **public** olması en kolayı. Private olacaksa projelerde `TOOLKIT_TOKEN` secret'ı gerekir.
 2. `.github/workflows/selftest.yml` ilk push'ta testleri, `docker-publish.yml` imajı GHCR'ye yayınlar. Yayın önce
    testleri ve self-scan'i çalıştırır, sonra imajı tarar, imzalar ve attestation ekler (bkz. [İmajı doğrulama](#imajı-doğrulama)).
-3. Kararlı bir sürüm etiketi koyun: `git tag v2.6.1 && git push --tags` (projelerde `@v2.6.1` kullanın).
-   Şablon varsayılan olarak `v2.6.1` kullanır; bu etiket yoksa projelerde tarama başlamaz.
+3. Kararlı bir sürüm etiketi koyun: `git tag v2.6.2 && git push --tags` (projelerde `@v2.6.2` kullanın).
+   Şablon varsayılan olarak `v2.6.2` kullanır; bu etiket yoksa projelerde tarama başlamaz.
    Yeni sürüm hazırlarken `copier.yml`, `examples/security.yml` ve `security-scan.yml` ile `deep-scan.yml` içindeki
    `toolkit-ref` varsayılanı birlikte yeni etikete çekilir; ayrışırlarsa birim testleri kırılır. Etiketi bu commit'ten
    atın: aradaki sürede `@main` ile toolkit-ref vermeden çağrılan deep-scan eski etiketin hash'siz kilidini kuramaz.
@@ -124,6 +124,10 @@ copier recopy -a .security-toolkit-answers.yml --defaults --overwrite
 `.security-ignore.yml` korunur; diğer şablon dosyalarındaki elle yapılmış değişiklikler ezilir.
 `copier update` kullanmayın: taşınan sürüm etiketinde eski ve yeni sürümü ayırt edemez, hata vermeden
 hiçbir şey değiştirmez.
+
+**v2.6.2'de davranış değişiklikleri:** `scan.sh`'e değeri verilmeyen seçenek (`--path` gibi) veya geçersiz `--fail-on`
+artık tarama başlamadan `2` (kullanım hatası) döner; önceki sürümler değersiz seçenekte `1` dönüyordu ve bu "eşik üstü
+bulgu var" ile karışıyordu. Şablondaki derin tarama aynı anda tek çalışır, yeni tetikleme sıraya girer.
 
 **v2.1.0'da davranış değişiklikleri:** `toolkit-ref` verilmeyen çağrılarda betikler artık `main`'den değil, workflow'un
 ait olduğu sürüm etiketinden alınır. Dal adı verilirse iş özetinde uyarı çıkar, tarama sürer. pre-commit'teki gitleaks
@@ -150,7 +154,7 @@ workflow'uyla birlikte kullanmak çalışmaz. v2.0.1'de Dependabot'a 7 günlük 
 `v2` şablonuyla üretilen projelerin PR'ı bu bulgu yüzünden başarısız olur, güncelleyin.
 
 ```bash
-copier recopy -a .security-toolkit-answers.yml --defaults --overwrite -d toolkit_ref=v2.6.1
+copier recopy -a .security-toolkit-answers.yml --defaults --overwrite -d toolkit_ref=v2.6.2
 ```
 
 **Elle:** `examples/security.yml` dosyasını projenin `.github/workflows/` klasörüne kopyalayın,
@@ -160,7 +164,7 @@ copier recopy -a .security-toolkit-answers.yml --defaults --overwrite -d toolkit
 
 Her proje taramada toolkit'teki kodu çalıştırır; bu yüzden şablon şunları uygular:
 
-- **Sürüm sabitleme:** `toolkit_ref` dal adı kabul etmez. `v2.6.1` gibi bir etiket veya daha sıkı
+- **Sürüm sabitleme:** `toolkit_ref` dal adı kabul etmez. `v2.6.2` gibi bir etiket veya daha sıkı
   sabitleme için tam commit SHA'sı girin. Elle kurulumda `uses: ...@` ve `toolkit-ref` aynı olmalı;
   `toolkit-ref` verilmezse workflow'un ait olduğu sürümdeki varsayılan etiket kullanılır; dal adı verilirse uyarı çıkar.
 - **Yalnızca gereken secret'lar:** `secrets: inherit` kullanılmaz, her secret açıkça aktarılır.
@@ -237,6 +241,13 @@ docker run --rm -v "$PWD:/src" --user "$(id -u):$(id -g)" ghcr.io/OWNER/security
 İmaj root olarak çalışmaz (tarama projenin kodunu çalıştırabilir). Linux'ta raporların bağlanan klasöre yazılabilmesi
 için `--user` verin; Docker Desktop'ta (Windows/macOS) gerekmez. Eski sürümün root olarak oluşturduğu
 `security-reports` klasörü yazılamıyorsa silin.
+
+**Ağsız ortamlar:** İmaj yalnızca Trivy'nin yapılandırma kurallarını içerir; açık veritabanlarını içermez. Ağ yoksa
+Gitleaks, Bandit, Trivy yapılandırma taraması, zizmor, actionlint ve Supabase denetimi çalışır; OSV-Scanner, pip-audit,
+`dotnet list package --vulnerable`, `--image` ile imaj taraması ve Semgrep `p/default` çalışamaz (Semgrep yalnızca
+yerel kurallarla kalır). Bu durumda tarama `3` döner: bağımlılık açıkları taranmamıştır. Bunu bilerek kabul ediyorsanız
+`--allow-incomplete` verin; eksik araçlar raporda yine listelenir. Bağımlılık taraması için taramayı ağa erişen bir
+makinede veya CI'da çalıştırın.
 
 Windows'ta: `docker\scan.ps1 -Path C:\Projeler\DurusMerkezi`
 

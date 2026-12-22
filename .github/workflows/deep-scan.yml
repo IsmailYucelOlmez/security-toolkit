@@ -78,7 +78,7 @@ on:
       toolkit-ref:
         description: "Toolkit sürüm etiketi veya tam commit SHA'sı; `uses: ...@` ile aynı olmalı. Dal adı uyarı verir"
         type: string
-        default: v2.6.1   # Sürüm hazırlanırken copier.yml ile birlikte güncellenir
+        default: v2.6.2   # Sürüm hazırlanırken copier.yml ile birlikte güncellenir
     secrets:
       TEST_USER_EMAIL:
         required: false
@@ -120,7 +120,7 @@ jobs:
           TOOLKIT_REF: ${{ inputs.toolkit-ref }}
         run: |
           if [[ ! "$TOOLKIT_REF" =~ ^(v[0-9]+(\.[0-9]+)*|[0-9a-f]{40})$ ]]; then
-            echo "::warning::toolkit-ref '${TOOLKIT_REF//[^A-Za-z0-9._\/-]/?}' bir sürüm etiketi veya tam commit SHA'sı değil; betikler değişebilen bir daldan alınıyor. Sürüm etiketi (ör. v2.6.1) kullanın."
+            echo "::warning::toolkit-ref '${TOOLKIT_REF//[^A-Za-z0-9._\/-]/?}' bir sürüm etiketi veya tam commit SHA'sı değil; betikler değişebilen bir daldan alınıyor. Sürüm etiketi (ör. v2.6.2) kullanın."
           fi
       - name: Yetki onayı
         if: ${{ !inputs.authorized }}
@@ -145,10 +145,10 @@ jobs:
     env:
       HAS_USER_B: ${{ secrets.TEST_USER_B_EMAIL != '' }}
     steps:
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.toolkit-repository || format('{0}/security-toolkit', github.repository_owner) }}
           ref: ${{ inputs.toolkit-ref }}
@@ -213,7 +213,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.toolkit-repository || format('{0}/security-toolkit', github.repository_owner) }}
           ref: ${{ inputs.toolkit-ref }}
@@ -294,15 +294,15 @@ jobs:
     env:
       HAS_USER_B: ${{ secrets.TEST_USER_B_EMAIL != '' }}
     steps:
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       # Toolkit taranmasın diye proje ayrı dizine alınır
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: project
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.toolkit-repository || format('{0}/security-toolkit', github.repository_owner) }}
           ref: ${{ inputs.toolkit-ref }}
@@ -385,11 +385,11 @@ jobs:
     env:
       MOBSF_API_KEY: ci-only-local-key
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # APK derlemesi projenin Gradle betiklerini çalıştırır; token diske yazılmamalı
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.toolkit-repository || format('{0}/security-toolkit', github.repository_owner) }}
           ref: ${{ inputs.toolkit-ref }}
@@ -432,7 +432,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.toolkit-repository || format('{0}/security-toolkit', github.repository_owner) }}
           ref: ${{ inputs.toolkit-ref }}

@@ -2209,12 +2209,12 @@ starlette==1.10.0 \
     # via
     #   mcp
     #   sse-starlette
-strix-agent==1.7.0 \
-    --hash=sha256:03f478a7285995edbe6a3f8a836e62c003db38443f1435f4c9bd7906eb6c9a6a \
-    --hash=sha256:854f2aea63768a3e6280ef17e609542fdb85917bbcfccf0ed89238a1411ebf82 \
-    --hash=sha256:be392fcf18a91bda46b9b51bb2cef211f523260821aef80a230f7a4bb07c4908 \
-    --hash=sha256:d9086c3266b46f5cdfa502f0843f162ffc58393130143bd3634ee53873c40999 \
-    --hash=sha256:fbaf46973284a6696dc454552a3f4d67995df9d2037ae901cb72d2eeab2ead2b
+strix-agent==1.8.0 \
+    --hash=sha256:0f177863e340ffab0827f9d59b47323930e8d0849adba3a903ddae8400b4adb6 \
+    --hash=sha256:3bd483d5ec7077a34812b7969e57516b9fcc418e70222dbae6bdce49287e29d3 \
+    --hash=sha256:9c919c4572fe0b7f22a567020f2e83c070bea491644e7e5e5ea84a6a612f4d6a \
+    --hash=sha256:a307a2b441014994a30a75c4e7f31d03f62c4e8ccc91770eab9b914712504eb7 \
+    --hash=sha256:f8c3c41102762b6e09aa64455c0a488a00f217d42f2488aad3ec7aea24832726
     # via -r scripts/requirements-strix.in
 tenacity==9.2.1 \
     --hash=sha256:9e56f17539296baab7beabb08b92f6ee3d7be92d8be72d763360677c2ad6580e \

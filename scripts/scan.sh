@@ -30,7 +30,17 @@ ONLY=""
 SUMMARY_ARGS=()
 IMAGE=""
 
+# set -u'nun "unbound variable" çıkışı 1'dir ve "eşik üstü bulgu var" ile karışır; kullanım hatası 2 olmalı
+require_value() {
+  [[ $# -ge 2 ]] && return 0
+  echo "$1 bir değer bekliyor" >&2
+  exit 2
+}
+
 while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --path|--out|--fail-on|--diff-base|--skip|--only|--baseline|--image) require_value "$@" ;;
+  esac
   case "$1" in
     --path) TARGET="$2"; shift ;;
     --out) OUT="$2"; shift ;;
@@ -46,6 +56,12 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
+
+# summarize.py da doğrular, ama ancak tüm araçlar çalıştıktan sonra
+case "$FAIL_ON" in
+  critical|high|medium|low|none) ;;
+  *) echo "Geçersiz --fail-on değeri: $FAIL_ON (critical, high, medium, low, none)" >&2; exit 2 ;;
+esac
 
 TARGET="$(cd "$TARGET" && pwd)" || { echo "Hedef dizin yok: $TARGET" >&2; exit 2; }
 OUT="${OUT:-$TARGET/security-reports}"

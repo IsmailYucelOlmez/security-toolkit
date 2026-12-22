@@ -29,6 +29,21 @@ class ScanArgumentsTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, proc.stdout)
         self.assertEqual(list(self.tmp.iterdir()), [], "rapor yanlış yere yazılmamalı")
 
+    def test_option_without_value_is_usage_error(self):
+        for option in ("--path", "--out", "--fail-on", "--diff-base", "--skip", "--only", "--baseline", "--image"):
+            with self.subTest(option=option):
+                proc = scan(option, cwd=self.tmp)
+                self.assertEqual(proc.returncode, 2, proc.stderr)
+                self.assertIn(option, proc.stderr)
+                self.assertNotIn("unbound variable", proc.stderr)
+                self.assertEqual(list(self.tmp.iterdir()), [], "tarama başlamamalı")
+
+    def test_invalid_fail_on_is_rejected_before_scanning(self):
+        proc = scan("--path", ".", "--fail-on", "hgih", cwd=self.tmp)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn("hgih", proc.stderr)
+        self.assertEqual(list(self.tmp.iterdir()), [], "tarama başlamamalı")
+
     def test_reports_ignored_without_touching_existing_gitignore(self):
         proc = scan("--path", ".", "--only", "bandit", "--fail-on", "none", cwd=self.tmp)
         self.assertEqual(proc.returncode, 0, proc.stderr)
